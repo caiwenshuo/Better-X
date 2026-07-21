@@ -9,7 +9,13 @@
 
   const STYLE_ID = "better-x-styles";
   const HIDDEN_TIMELINE_CLASS = "better-x-hidden-timeline";
+  const HIDDEN_COMPOSER_CLASS = "better-x-hidden-composer";
   const HIDDEN_RIGHT_CLASS = "better-x-hidden-right";
+  const AUTO_HIDE_HEADER_CLASS = "better-x-auto-hide-header";
+  const HIDDEN_HEADER_CLASS = "better-x-auto-hide-header-hidden";
+  const CENTERED_TABS_LAYOUT_CLASS = "better-x-centered-tabs-layout";
+  const CENTERED_TABS_AREA_CLASS = "better-x-centered-tabs-area";
+  const CENTERED_TABS_ACTION_CLASS = "better-x-centered-tabs-action";
   const SETTINGS_READY_CLASS = "better-x-settings-ready";
   const ENABLED_CLASS = "better-x-enabled";
   const SIDEBAR_READY_CLASS = "better-x-sidebar-ready";
@@ -20,9 +26,17 @@
   const BANNER_NAVIGATION_SELECTOR = `${BANNER_SELECTOR} nav[role="navigation"]`;
   const COMPOSE_BUTTON_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_NewTweet_Button"]`;
   const ACCOUNT_SWITCHER_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_AccountSwitcher_Button"]`;
+  const SCROLL_DIRECTION_THRESHOLD = 12;
+  const PAGE_TOP_THRESHOLD = 4;
 
   let settings = settingsModel.normalizeSettings(settingsModel.DEFAULT_SETTINGS);
   let observer = null;
+  let scrollListenerStarted = false;
+  let lastScrollPosition = Math.max(0, window.scrollY);
+  let accumulatedScrollDistance = 0;
+  let lastScrollDirection = 0;
+  let shouldHideTimelineHeader = false;
+  let lastKnownPathname = location.pathname;
 
   function getOrCreateStyleElement() {
     let styleElement = document.getElementById(STYLE_ID);
@@ -78,7 +92,24 @@
       `${ACCOUNT_SWITCHER_SELECTOR} {\n  box-sizing: border-box !important;\n  width: calc(1.75rem + 24px) !important;\n  height: calc(1.75rem + 24px) !important;\n  flex: 0 0 calc(1.75rem + 24px) !important;\n  align-items: center !important;\n  justify-content: center !important;\n  padding: 12px !important;\n}`,
       `${ACCOUNT_SWITCHER_SELECTOR} > div:not(:last-child) {\n  display: none !important;\n}`,
       `${ACCOUNT_SWITCHER_SELECTOR} > div:last-child {\n  display: flex !important;\n  width: 100% !important;\n  height: 100% !important;\n  flex: 1 1 auto !important;\n  align-items: center !important;\n  justify-content: center !important;\n}`,
-      `.${HIDDEN_TIMELINE_CLASS},\n.${HIDDEN_RIGHT_CLASS} {\n  display: none !important;\n}`
+      // Intent：仅移动 X 自身的 sticky 时间轴栏，不改变其文档流高度，避免帖子列表在显隐时上下跳动。
+      // 基础 class 始终保留，隐藏修饰 class 只控制目标状态，因此上滑恢复时也能播放平滑过渡。
+      `.${AUTO_HIDE_HEADER_CLASS} {\n  transition: transform 180ms ease, opacity 120ms ease !important;\n  will-change: transform, opacity;\n}`,
+      `.${AUTO_HIDE_HEADER_CLASS}.${HIDDEN_HEADER_CLASS} {\n  transform: translateY(calc(-100% - 1px)) !important;\n  opacity: 0 !important;\n  pointer-events: none !important;\n}`,
+      // Intent：X 默认把 Tab 与右侧“管理时间线”按钮做成两个并排 flex 区域，导致剩余单一 Tab
+      // 只在扣除按钮后的空间内居中。改为重叠 grid 后，Tab 横跨整条 bar，操作按钮仍叠放在最右侧。
+      `.${CENTERED_TABS_LAYOUT_CLASS} {\n  display: grid !important;\n  grid-template-columns: minmax(0, 1fr) auto !important;\n}`,
+      `.${CENTERED_TABS_AREA_CLASS} {\n  grid-column: 1 / -1 !important;\n  grid-row: 1 !important;\n  width: 100% !important;\n  min-width: 0 !important;\n  z-index: 0 !important;\n}`,
+      // X 的 nav 默认按原 flex 剩余空间固化宽度；外层扩展后必须让 nav 一起填满，
+      // 否则 tablist 仍会保留扣除“+”按钮后的旧宽度。
+      `.${CENTERED_TABS_AREA_CLASS} > nav[role="navigation"] {\n  width: 100% !important;\n  flex: 1 1 auto !important;\n}`,
+      // Intent：隐藏“为你推荐”后只剩一个 Tab，X 的 ScrollSnap 左右翻页按钮已经没有用途，
+      // 但其原生 hover 样式仍会显示禁用的圆形箭头。仅在单 Tab 居中布局生效时移除两个包装层，
+      // 防止用户把“上一个”误认为页面返回按钮；恢复双 Tab 时会随布局 class 一起自动还原。
+      `.${CENTERED_TABS_AREA_CLASS} [data-testid="ScrollSnap-prevButtonWrapper"],\n.${CENTERED_TABS_AREA_CLASS} [data-testid="ScrollSnap-nextButtonWrapper"] {\n  display: none !important;\n}`,
+      `.${CENTERED_TABS_ACTION_CLASS} {\n  position: relative !important;\n  grid-column: 2 !important;\n  grid-row: 1 !important;\n  justify-self: end !important;\n  z-index: 1 !important;\n}`,
+      `@media (prefers-reduced-motion: reduce) {\n  .${AUTO_HIDE_HEADER_CLASS} {\n    transition: none !important;\n  }\n}`,
+      `.${HIDDEN_TIMELINE_CLASS},\n.${HIDDEN_COMPOSER_CLASS},\n.${HIDDEN_RIGHT_CLASS} {\n  display: none !important;\n}`
     ].filter(Boolean).join("\n");
   }
 
@@ -127,14 +158,160 @@
     return [];
   }
 
+  function findHomeTimelineHeader() {
+    const tabs = findHomeTimelineTabs();
+    const tabList = tabs[0]?.closest('[role="tablist"]');
+    const main = tabList?.closest("main");
+    if (!tabList || !main) {
+      return null;
+    }
+
+    // Intent：X 没有为主页吸顶栏提供稳定的 data-testid，且 Tab 到 sticky 外层之间会随版本变化增加包装层。
+    // 从已经确认的主页 tablist 向上寻找首个 sticky/fixed 祖先，可精确覆盖“正在关注”和右侧操作按钮整条栏，
+    // 同时避免依赖本地化文案或固定的祖先层数。
+    let current = tabList.parentElement;
+    while (current && current !== main) {
+      const position = getComputedStyle(current).position;
+      if (position === "sticky" || position === "fixed") {
+        return current;
+      }
+      current = current.parentElement;
+    }
+
+    return null;
+  }
+
+  function removeTimelineHeaderOverrides(exceptElement = null) {
+    document.querySelectorAll(`.${AUTO_HIDE_HEADER_CLASS}, .${HIDDEN_HEADER_CLASS}`)
+      .forEach((element) => {
+        if (element === exceptElement) {
+          return;
+        }
+        element.classList.remove(AUTO_HIDE_HEADER_CLASS, HIDDEN_HEADER_CLASS);
+      });
+  }
+
+  function resetTimelineHeaderScrollState() {
+    lastScrollPosition = Math.max(0, window.scrollY);
+    accumulatedScrollDistance = 0;
+    lastScrollDirection = 0;
+    shouldHideTimelineHeader = false;
+  }
+
+  function applyTimelineHeaderState() {
+    if (location.pathname !== lastKnownPathname) {
+      // Intent：X 使用单页路由。离开主页再返回时应从“显示”状态重新开始，
+      // 不能沿用上一次浏览主页时的隐藏状态，否则新页面可能在用户尚未滚动时就缺少吸顶栏。
+      lastKnownPathname = location.pathname;
+      resetTimelineHeaderScrollState();
+    }
+
+    if (!settings.enabled || location.pathname !== "/home") {
+      removeTimelineHeaderOverrides();
+      return;
+    }
+
+    const header = findHomeTimelineHeader();
+    removeTimelineHeaderOverrides(header);
+    if (!header) {
+      return;
+    }
+
+    header.classList.add(AUTO_HIDE_HEADER_CLASS);
+    header.classList.toggle(HIDDEN_HEADER_CLASS, shouldHideTimelineHeader);
+  }
+
+  function handleTimelineScroll() {
+    const currentScrollPosition = Math.max(0, window.scrollY);
+
+    if (!settings.enabled || location.pathname !== "/home") {
+      resetTimelineHeaderScrollState();
+      applyTimelineHeaderState();
+      return;
+    }
+
+    if (currentScrollPosition <= PAGE_TOP_THRESHOLD) {
+      const wasHidden = shouldHideTimelineHeader;
+      resetTimelineHeaderScrollState();
+      if (wasHidden) {
+        applyTimelineHeaderState();
+      }
+      return;
+    }
+
+    const delta = currentScrollPosition - lastScrollPosition;
+    lastScrollPosition = currentScrollPosition;
+    if (Math.abs(delta) < 1) {
+      return;
+    }
+
+    const direction = delta > 0 ? 1 : -1;
+    if (direction !== lastScrollDirection) {
+      lastScrollDirection = direction;
+      accumulatedScrollDistance = 0;
+    }
+    accumulatedScrollDistance += Math.abs(delta);
+
+    // Intent：触控板和惯性滚动会产生细小的反向抖动。累计越过阈值后才切换状态，
+    // 既能让上滑及时恢复吸顶栏，也避免用户阅读时栏位在相邻帧反复闪动。
+    if (accumulatedScrollDistance < SCROLL_DIRECTION_THRESHOLD) {
+      return;
+    }
+
+    const nextHiddenState = direction > 0;
+    accumulatedScrollDistance = 0;
+    if (nextHiddenState !== shouldHideTimelineHeader) {
+      shouldHideTimelineHeader = nextHiddenState;
+      applyTimelineHeaderState();
+    }
+  }
+
   function removeTimelineOverrides() {
     document.querySelectorAll(`.${HIDDEN_TIMELINE_CLASS}`).forEach((element) => {
       element.classList.remove(HIDDEN_TIMELINE_CLASS);
     });
   }
 
+  function removeTimelineCenteringOverrides() {
+    document.querySelectorAll([
+      `.${CENTERED_TABS_LAYOUT_CLASS}`,
+      `.${CENTERED_TABS_AREA_CLASS}`,
+      `.${CENTERED_TABS_ACTION_CLASS}`
+    ].join(",")).forEach((element) => {
+      element.classList.remove(
+        CENTERED_TABS_LAYOUT_CLASS,
+        CENTERED_TABS_AREA_CLASS,
+        CENTERED_TABS_ACTION_CLASS
+      );
+    });
+  }
+
+  function applyFullWidthTimelineTabLayout(tabList) {
+    const navigation = tabList?.closest('nav[role="navigation"]');
+    const tabArea = navigation?.parentElement;
+    const layout = tabArea?.parentElement;
+    const actionArea = tabArea?.nextElementSibling;
+    const isExpectedLayout = layout
+      && tabArea
+      && actionArea
+      && tabArea.parentElement === layout
+      && actionArea.parentElement === layout
+      && tabArea.contains(tabList)
+      && Boolean(actionArea.querySelector("button"))
+      && !actionArea.querySelector('[role="tab"]');
+
+    if (!isExpectedLayout) {
+      return;
+    }
+
+    layout.classList.add(CENTERED_TABS_LAYOUT_CLASS);
+    tabArea.classList.add(CENTERED_TABS_AREA_CLASS);
+    actionArea.classList.add(CENTERED_TABS_ACTION_CLASS);
+  }
+
   function applyTimelineSetting() {
     removeTimelineOverrides();
+    removeTimelineCenteringOverrides();
     if (!settings.hideForYouTimeline) {
       return;
     }
@@ -164,6 +341,51 @@
       ? presentation
       : forYouTab;
     hiddenTarget.classList.add(HIDDEN_TIMELINE_CLASS);
+
+    // 隐藏首个 Tab 后，让剩余的“正在关注”以整条顶部 bar 为基准居中，而不是以扣除“+”后的区域为基准。
+    applyFullWidthTimelineTabLayout(forYouTab.closest('[role="tablist"]'));
+  }
+
+  function findHomeTimelineComposer() {
+    if (location.pathname !== "/home") {
+      return null;
+    }
+
+    const timelineHeader = findHomeTimelineHeader();
+    const timelineContainer = timelineHeader?.parentElement;
+    const textarea = timelineContainer?.querySelector('[data-testid^="tweetTextarea_"]');
+    if (!timelineHeader || !timelineContainer || !textarea) {
+      return null;
+    }
+
+    // Intent：X 没有给主页发帖卡片的完整外层提供稳定 data-testid，但它与吸顶 Tab 栏共享同一个直属容器。
+    // 从稳定的 tweetTextarea 向上走到这个共同容器的直接子元素，可一次隐藏头像、输入区、工具栏、发帖按钮和边框，
+    // 同时不会把后续帖子列表纳入目标，也不依赖“有什么新鲜事”这类本地化文案或固定祖先层数。
+    let composer = textarea;
+    while (composer.parentElement && composer.parentElement !== timelineContainer) {
+      composer = composer.parentElement;
+    }
+
+    const isCompleteComposer = composer.parentElement === timelineContainer
+      && Boolean(composer.querySelector('[data-testid="toolBar"]'))
+      && Boolean(composer.querySelector('[data-testid="tweetButtonInline"]'))
+      && !composer.querySelector('article, [data-testid="cellInnerDiv"]');
+    return isCompleteComposer ? composer : null;
+  }
+
+  function removeComposerOverrides() {
+    document.querySelectorAll(`.${HIDDEN_COMPOSER_CLASS}`).forEach((element) => {
+      element.classList.remove(HIDDEN_COMPOSER_CLASS);
+    });
+  }
+
+  function applyComposerSetting() {
+    removeComposerOverrides();
+    if (!settings.hideTimelineComposer) {
+      return;
+    }
+
+    findHomeTimelineComposer()?.classList.add(HIDDEN_COMPOSER_CLASS);
   }
 
   function removeRightOverrides() {
@@ -326,7 +548,11 @@
       // 以便重新开启后原样恢复。已经发生的页面导航（例如切换到“正在关注”）不主动回滚。
       styleElement.textContent = "";
       removeTimelineOverrides();
+      removeTimelineCenteringOverrides();
+      removeComposerOverrides();
       removeRightOverrides();
+      resetTimelineHeaderScrollState();
+      removeTimelineHeaderOverrides();
       document.documentElement.classList.remove(SIDEBAR_READY_CLASS);
       document.documentElement.classList.add(SETTINGS_READY_CLASS);
       return;
@@ -334,6 +560,8 @@
 
     styleElement.textContent = buildNavigationCss();
     applyTimelineSetting();
+    applyComposerSetting();
+    applyTimelineHeaderState();
     applyRightSettings();
     // 必须最后解除 manifest 首帧保护，确保同一任务中已经先写入永久隐藏状态和具体元素 class。
     document.documentElement.classList.add(SETTINGS_READY_CLASS);
@@ -346,6 +574,8 @@
 
     // MutationObserver 本身已经会批量处理同一轮 DOM 变化；直接执行可确保在浏览器绘制前完成隐藏，避免 loading 骨架闪现一帧。
     applyTimelineSetting();
+    applyComposerSetting();
+    applyTimelineHeaderState();
     applyRightSettings();
   }
 
@@ -364,6 +594,12 @@
       // Intent：只关注时间轴选中状态，避免监听我们自己添加的 class 而形成重复更新。
       attributeFilter: ["aria-selected"]
     });
+
+    if (!scrollListenerStarted) {
+      // passive 监听不会阻塞 X 的滚动主线程；处理函数只在越过方向阈值时修改 DOM class。
+      window.addEventListener("scroll", handleTimelineScroll, { passive: true });
+      scrollListenerStarted = true;
+    }
   }
 
   function handleStorageChange(changes, areaName) {

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <!--
+    Intent：使用单一 SVG 母版导出所有 Chrome 图标尺寸，确保 16px 到 128px 的几何比例、
+    品牌色和透明圆角完全一致，避免分别缩放或手工修图导致小尺寸边缘发虚。
+  -->
+  <!-- 采用 X 官方图标的黑白高对比体系；轻微深灰描边保证深色浏览器主题中仍能识别边缘。 -->
+  <rect x="2" y="2" width="124" height="124" rx="30" fill="#000000" stroke="#2F3336" stroke-width="2"/>
+
+  <!-- 第一条笔画使用锐利斜切端点，接近 X 官方字形的几何语言。 -->
+  <path d="M82 28H97L46 100H31L82 28Z" fill="#FFFFFF"/>
+
+  <!--
+    第二条笔画本身就是 toggle：加宽的白色外轮廓继续构成 X 的反斜线，深灰内轨提供
+    独立的开关槽，右下端使用更大的白色旋钮。轨道与旋钮同时可见后，不会再被误读为笔画上的装饰点。
+  -->
+  <path d="M36 30L93 100" stroke="#FFFFFF" stroke-width="19" stroke-linecap="round"/>
+  <path d="M36 30L93 100" stroke="#536471" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="85.5" cy="90.8" r="7" fill="#FFFFFF"/>
+</svg>

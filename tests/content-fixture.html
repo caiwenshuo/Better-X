@@ -5,9 +5,60 @@
     <title>Better X content fixture</title>
     <link rel="stylesheet" href="/styles/content.css">
     <style>
+      body {
+        min-height: 2400px;
+        margin: 0;
+      }
+
+      #timeline-sticky-header {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        width: 640px;
+        min-height: 54px;
+        background: white;
+        border-bottom: 1px solid #ddd;
+      }
+
+      #timeline-header-layout {
+        display: flex;
+        width: 100%;
+        align-items: center;
+      }
+
+      #timeline-tab-area {
+        display: flex;
+        min-width: 0;
+        flex: 1 1 0%;
+      }
+
+      #scroll-snap-shell {
+        display: flex;
+        width: 100%;
+      }
+
+      #scroll-snap-swipe {
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      [data-testid="ScrollSnap-prevButtonWrapper"],
+      [data-testid="ScrollSnap-nextButtonWrapper"] {
+        display: flex;
+        width: 36px;
+        flex: 0 0 36px;
+      }
+
+      #timeline-manage-area {
+        display: flex;
+        width: 52px;
+        align-items: center;
+        justify-content: center;
+      }
+
       #home-timeline-tabs {
         display: flex;
-        width: 600px;
+        width: 100%;
       }
 
       #home-timeline-tabs > [role="presentation"] {
@@ -54,6 +105,7 @@
             get(defaults, callback) {
               const fixtureSettings = {
                 ...defaults.betterXSettings,
+                hideTimelineComposer: true,
                 hiddenRightItems: ["searchBox", "whatsHappening", "whoToFollow", "grokDrawer", "chatDrawer"]
               };
               globalThis.__fixtureSettings = fixtureSettings;
@@ -122,14 +174,44 @@
       </button>
     </header>
     <main>
-      <div id="home-timeline-tabs" role="tablist">
-        <div role="presentation">
-          <div id="for-you" role="tab" aria-selected="true">For you</div>
-        </div>
-        <div role="presentation">
-          <div id="following" role="tab" aria-selected="false">Following</div>
+      <div id="timeline-sticky-header">
+        <div id="timeline-header-layout">
+          <div id="timeline-tab-area">
+            <nav role="navigation">
+              <div id="scroll-snap-shell">
+                <div data-testid="ScrollSnap-prevButtonWrapper">
+                  <button id="timeline-previous-button" type="button" disabled>Previous</button>
+                </div>
+                <div id="scroll-snap-swipe" data-testid="ScrollSnap-SwipeableList">
+                  <div id="home-timeline-tabs" data-testid="ScrollSnap-List" role="tablist">
+                    <div role="presentation">
+                      <div id="for-you" role="tab" aria-selected="true">For you</div>
+                    </div>
+                    <div role="presentation">
+                      <div id="following" role="tab" aria-selected="false">Following</div>
+                    </div>
+                  </div>
+                </div>
+                <div data-testid="ScrollSnap-nextButtonWrapper">
+                  <button id="timeline-next-button" type="button" disabled>Next</button>
+                </div>
+              </div>
+            </nav>
+          </div>
+          <div id="timeline-manage-area">
+            <button id="timeline-add-button" type="button">+</button>
+          </div>
         </div>
       </div>
+      <div id="timeline-composer">
+        <div data-testid="UserAvatar-Container-fixture">Avatar</div>
+        <div>
+          <div data-testid="tweetTextarea_0_label">What's happening?</div>
+          <div data-testid="toolBar">Composer tools</div>
+          <button data-testid="tweetButtonInline" type="button">Post</button>
+        </div>
+      </div>
+      <div id="timeline-content-spacer" style="height: 1800px;">Timeline content</div>
     </main>
     <div data-testid="sidebarColumn">
       <div id="right-search-container" style="position: fixed; width: 350px; height: 53px;">

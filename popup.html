@@ -20,7 +20,6 @@
         <label class="setting setting--featured setting--master" for="extension-enabled">
           <span class="setting__copy">
             <span class="setting__name">启用 Better X</span>
-            <span class="setting__description">一键开启或暂停所有页面调整</span>
           </span>
           <span class="switch">
             <input id="extension-enabled" type="checkbox" data-setting="enabled">
@@ -34,17 +33,26 @@
           <span class="section-title__icon" aria-hidden="true">⌁</span>
           <div>
             <h2 id="timeline-heading">主页时间轴</h2>
-            <p>减少算法推荐内容</p>
+            <p>选择需要显示的内容</p>
           </div>
         </div>
 
         <label class="setting setting--featured" for="hide-for-you">
           <span class="setting__copy">
-            <span class="setting__name">隐藏“为你推荐”</span>
-            <span class="setting__description">打开主页时保留“正在关注”时间轴</span>
+            <span class="setting__name">为你推荐</span>
           </span>
           <span class="switch">
-            <input id="hide-for-you" type="checkbox" data-setting="hideForYouTimeline">
+            <input id="hide-for-you" type="checkbox" data-setting="hideForYouTimeline" aria-label="显示为你推荐时间轴">
+            <span class="switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <label class="setting setting--featured" for="hide-timeline-composer">
+          <span class="setting__copy">
+            <span class="setting__name">发帖区域</span>
+          </span>
+          <span class="switch">
+            <input id="hide-timeline-composer" type="checkbox" data-setting="hideTimelineComposer" aria-label="显示发帖区域">
             <span class="switch__track" aria-hidden="true"></span>
           </span>
         </label>
@@ -55,7 +63,7 @@
           <span class="section-title__icon" aria-hidden="true">◫</span>
           <div>
             <h2 id="right-side-heading">右侧区域</h2>
-            <p>隐藏搜索、趋势、推荐和悬浮入口</p>
+            <p>选择需要显示的内容</p>
           </div>
         </div>
 
@@ -67,7 +75,7 @@
           <span class="section-title__icon" aria-hidden="true">☷</span>
           <div>
             <h2 id="navigation-heading">左侧导航</h2>
-            <p>标签悬停显示，也可隐藏整个入口</p>
+            <p>选择需要显示的入口</p>
           </div>
         </div>
 

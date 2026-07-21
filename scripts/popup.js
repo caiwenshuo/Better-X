@@ -6,6 +6,7 @@
   const rightContainer = document.getElementById("right-settings");
   const enabledInput = document.getElementById("extension-enabled");
   const hideForYouInput = document.getElementById("hide-for-you");
+  const hideTimelineComposerInput = document.getElementById("hide-timeline-composer");
   const restoreButton = document.getElementById("restore-defaults");
   const saveStatus = document.getElementById("save-status");
   const hasExtensionStorage = Boolean(globalThis.chrome?.storage?.sync);
@@ -25,10 +26,6 @@
     name.className = "setting__name";
     name.textContent = item.label;
 
-    const description = document.createElement("span");
-    description.className = "setting__description";
-    description.textContent = item.description;
-
     const switchContainer = document.createElement("span");
     switchContainer.className = "switch";
 
@@ -36,13 +33,15 @@
     input.id = `${group}-${item.id}`;
     input.type = "checkbox";
     input.dataset[group === "nav" ? "navId" : "rightId"] = item.id;
-    input.setAttribute("aria-label", `隐藏${item.label}`);
+    input.setAttribute("aria-label", `显示${item.label}`);
 
     const track = document.createElement("span");
     track.className = "switch__track";
     track.setAttribute("aria-hidden", "true");
 
-    copy.append(name, description);
+    // Intent：开关列表只呈现入口名称，避免重复、低信息密度的描述拉长整张设置页。
+    // 每一项仍通过 aria-label 提供完整的“隐藏 + 名称”语义，不影响辅助技术识别。
+    copy.append(name);
     switchContainer.append(input, track);
     label.append(copy, switchContainer);
     return label;
@@ -60,12 +59,16 @@
     const hiddenNavIds = new Set(currentSettings.hiddenNavItems);
     const hiddenRightIds = new Set(currentSettings.hiddenRightItems);
     enabledInput.checked = currentSettings.enabled;
-    hideForYouInput.checked = currentSettings.hideForYouTimeline;
+    // Intent：弹窗中的所有开关统一使用“开启＝显示、关闭＝隐藏”的用户心智。
+    // 内容脚本内部仍以 hide/hidden 字段表达 CSS 行为，因此这里只在 UI 边界做一次明确反转，
+    // 可保证现有保存状态升级后页面布局不发生意外变化。
+    hideForYouInput.checked = !currentSettings.hideForYouTimeline;
+    hideTimelineComposerInput.checked = !currentSettings.hideTimelineComposer;
     navigationContainer.querySelectorAll("input[data-nav-id]").forEach((input) => {
-      input.checked = hiddenNavIds.has(input.dataset.navId);
+      input.checked = !hiddenNavIds.has(input.dataset.navId);
     });
     rightContainer.querySelectorAll("input[data-right-id]").forEach((input) => {
-      input.checked = hiddenRightIds.has(input.dataset.rightId);
+      input.checked = !hiddenRightIds.has(input.dataset.rightId);
     });
     updateDependentControls();
   }
@@ -135,7 +138,16 @@
     if (input === hideForYouInput) {
       currentSettings = {
         ...currentSettings,
-        hideForYouTimeline: input.checked
+        hideForYouTimeline: !input.checked
+      };
+      saveSettings();
+      return;
+    }
+
+    if (input === hideTimelineComposerInput) {
+      currentSettings = {
+        ...currentSettings,
+        hideTimelineComposer: !input.checked
       };
       saveSettings();
       return;
@@ -145,9 +157,9 @@
     if (rightId) {
       const hiddenRightIds = new Set(currentSettings.hiddenRightItems);
       if (input.checked) {
-        hiddenRightIds.add(rightId);
-      } else {
         hiddenRightIds.delete(rightId);
+      } else {
+        hiddenRightIds.add(rightId);
       }
 
       currentSettings = {
@@ -164,9 +176,9 @@
     if (navId) {
       const hiddenNavIds = new Set(currentSettings.hiddenNavItems);
       if (input.checked) {
-        hiddenNavIds.add(navId);
-      } else {
         hiddenNavIds.delete(navId);
+      } else {
+        hiddenNavIds.add(navId);
       }
 
       currentSettings = {

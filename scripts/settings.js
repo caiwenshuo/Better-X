@@ -117,6 +117,8 @@
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     hideForYouTimeline: true,
+    // 发帖区域是用户主动创作的入口，新开关默认关闭，避免更新插件后未经选择就改变主页布局。
+    hideTimelineComposer: false,
     hiddenNavItems: Object.freeze(["explore", "connect", "grok", "premium"]),
     // 新增设置默认保持显示，避免版本升级后未经用户选择就改变已有页面布局。
     hiddenRightItems: Object.freeze([])
@@ -154,6 +156,9 @@
       hideForYouTimeline: typeof candidate.hideForYouTimeline === "boolean"
         ? candidate.hideForYouTimeline
         : DEFAULT_SETTINGS.hideForYouTimeline,
+      hideTimelineComposer: typeof candidate.hideTimelineComposer === "boolean"
+        ? candidate.hideTimelineComposer
+        : DEFAULT_SETTINGS.hideTimelineComposer,
       hiddenNavItems,
       hiddenRightItems
     };

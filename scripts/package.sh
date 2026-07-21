@@ -20,6 +20,7 @@ zip -qr "$OUTPUT_FILE" \
   images/icon-32.png \
   images/icon-48.png \
   images/icon-128.png \
+  images/icon-master.svg \
   scripts/settings.js \
   scripts/content.js \
   scripts/popup.js \

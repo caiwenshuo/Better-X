@@ -101,7 +101,7 @@ h2 {
 
 .setting {
   display: flex;
-  min-height: 54px;
+  min-height: 48px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -116,11 +116,11 @@ h2 {
 }
 
 .setting--featured {
-  min-height: 66px;
+  min-height: 56px;
 }
 
 .setting--master {
-  min-height: 72px;
+  min-height: 60px;
   border-top: 0;
 }
 
@@ -135,19 +135,12 @@ h2 {
 .setting__copy {
   display: grid;
   min-width: 0;
-  gap: 3px;
 }
 
 .setting__name {
   font-size: 13px;
   font-weight: 650;
   line-height: 1.3;
-}
-
-.setting__description {
-  color: #536471;
-  font-size: 11px;
-  line-height: 1.35;
 }
 
 .switch {
@@ -199,15 +192,13 @@ h2 {
   outline-offset: 2px;
 }
 
+/*
+ * Intent：设置项数量较多时仍全部按正常文档流平铺，不在单张卡片内部创建第二层滚动区域。
+ * Chrome 弹窗本身会在超过可视高度时统一滚动；这样用户能连续浏览所有入口，也不会把卡片内滚动条
+ * 误解成列表只包含当前可见的几项。
+ */
 .settings-list {
-  max-height: 288px;
-  overflow-y: auto;
-  scrollbar-color: #cfd9de transparent;
-  scrollbar-width: thin;
-}
-
-.settings-list--compact {
-  max-height: none;
+  overflow: visible;
 }
 
 footer {
