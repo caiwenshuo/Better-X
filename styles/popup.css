@@ -201,6 +201,63 @@ h2 {
   overflow: visible;
 }
 
+.contact-link {
+  display: flex;
+  min-height: 66px;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 120ms ease;
+}
+
+.contact-link:hover {
+  background: #f7f9f9;
+}
+
+.contact-link:focus-visible {
+  outline: 3px solid rgb(29 155 240 / 28%);
+  outline-offset: -3px;
+}
+
+.contact-link__icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 11px;
+  color: #fff;
+  background: #0f1419;
+}
+
+.contact-link__icon svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.contact-link__copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 3px;
+}
+
+.contact-link__handle {
+  color: #536471;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.contact-link__arrow {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  fill: #536471;
+}
+
 footer {
   display: flex;
   align-items: center;

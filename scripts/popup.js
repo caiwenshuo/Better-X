@@ -4,9 +4,11 @@
   const settingsModel = globalThis.BetterXSettings;
   const navigationContainer = document.getElementById("navigation-settings");
   const rightContainer = document.getElementById("right-settings");
+  const postContainer = document.getElementById("post-settings");
   const enabledInput = document.getElementById("extension-enabled");
   const hideForYouInput = document.getElementById("hide-for-you");
   const hideTimelineComposerInput = document.getElementById("hide-timeline-composer");
+  const hideTimelineManageButtonInput = document.getElementById("hide-timeline-manage-button");
   const restoreButton = document.getElementById("restore-defaults");
   const saveStatus = document.getElementById("save-status");
   const hasExtensionStorage = Boolean(globalThis.chrome?.storage?.sync);
@@ -32,8 +34,13 @@
     const input = document.createElement("input");
     input.id = `${group}-${item.id}`;
     input.type = "checkbox";
-    input.dataset[group === "nav" ? "navId" : "rightId"] = item.id;
-    input.setAttribute("aria-label", `显示${item.label}`);
+    const datasetKey = {
+      nav: "navId",
+      right: "rightId",
+      post: "postId"
+    }[group];
+    input.dataset[datasetKey] = item.id;
+    input.setAttribute("aria-label", `Show ${item.label}`);
 
     const track = document.createElement("span");
     track.className = "switch__track";
@@ -58,17 +65,22 @@
   function renderValues() {
     const hiddenNavIds = new Set(currentSettings.hiddenNavItems);
     const hiddenRightIds = new Set(currentSettings.hiddenRightItems);
+    const hiddenPostIds = new Set(currentSettings.hiddenPostItems);
     enabledInput.checked = currentSettings.enabled;
     // Intent：弹窗中的所有开关统一使用“开启＝显示、关闭＝隐藏”的用户心智。
     // 内容脚本内部仍以 hide/hidden 字段表达 CSS 行为，因此这里只在 UI 边界做一次明确反转，
     // 可保证现有保存状态升级后页面布局不发生意外变化。
     hideForYouInput.checked = !currentSettings.hideForYouTimeline;
     hideTimelineComposerInput.checked = !currentSettings.hideTimelineComposer;
+    hideTimelineManageButtonInput.checked = !currentSettings.hideTimelineManageButton;
     navigationContainer.querySelectorAll("input[data-nav-id]").forEach((input) => {
       input.checked = !hiddenNavIds.has(input.dataset.navId);
     });
     rightContainer.querySelectorAll("input[data-right-id]").forEach((input) => {
       input.checked = !hiddenRightIds.has(input.dataset.rightId);
+    });
+    postContainer.querySelectorAll("input[data-post-id]").forEach((input) => {
+      input.checked = !hiddenPostIds.has(input.dataset.postId);
     });
     updateDependentControls();
   }
@@ -102,19 +114,19 @@
     // Intent：允许设计阶段直接在普通浏览器标签页预览 popup.html；
     // 正式插件环境始终拥有 storage API，这个分支不会改变实际保存行为。
     if (!hasExtensionStorage) {
-      showStatus("预览模式，设置未保存", "saving");
+      showStatus("Preview mode — settings aren't saved", "saving");
       return;
     }
 
-    showStatus("正在保存…", "saving");
+    showStatus("Saving…", "saving");
     chrome.storage.sync.set(
       { [settingsModel.STORAGE_KEY]: currentSettings },
       () => {
         if (chrome.runtime.lastError) {
-          showStatus("保存失败，请重试", "error");
+          showStatus("Couldn't save. Try again.", "error");
           return;
         }
-        showStatus("已保存并立即生效", "saved");
+        showStatus("Saved and applied", "saved");
       }
     );
   }
@@ -153,6 +165,15 @@
       return;
     }
 
+    if (input === hideTimelineManageButtonInput) {
+      currentSettings = {
+        ...currentSettings,
+        hideTimelineManageButton: !input.checked
+      };
+      saveSettings();
+      return;
+    }
+
     const rightId = input.dataset.rightId;
     if (rightId) {
       const hiddenRightIds = new Set(currentSettings.hiddenRightItems);
@@ -167,6 +188,25 @@
         hiddenRightItems: settingsModel.RIGHT_ITEMS
           .map((item) => item.id)
           .filter((id) => hiddenRightIds.has(id))
+      };
+      saveSettings();
+      return;
+    }
+
+    const postId = input.dataset.postId;
+    if (postId) {
+      const hiddenPostIds = new Set(currentSettings.hiddenPostItems);
+      if (input.checked) {
+        hiddenPostIds.delete(postId);
+      } else {
+        hiddenPostIds.add(postId);
+      }
+
+      currentSettings = {
+        ...currentSettings,
+        hiddenPostItems: settingsModel.POST_ITEMS
+          .map((item) => item.id)
+          .filter((id) => hiddenPostIds.has(id))
       };
       saveSettings();
       return;
@@ -200,7 +240,7 @@
   function loadSettings() {
     if (!hasExtensionStorage) {
       renderValues();
-      showStatus("预览模式", "saving");
+      showStatus("Preview mode", "saving");
       return;
     }
 
@@ -208,7 +248,7 @@
       { [settingsModel.STORAGE_KEY]: settingsModel.DEFAULT_SETTINGS },
       (result) => {
         if (chrome.runtime.lastError) {
-          showStatus("读取设置失败", "error");
+          showStatus("Couldn't load settings", "error");
           return;
         }
 
@@ -219,6 +259,7 @@
   }
 
   renderListSettings(rightContainer, settingsModel.RIGHT_ITEMS, "right");
+  renderListSettings(postContainer, settingsModel.POST_ITEMS, "post");
   renderListSettings(navigationContainer, settingsModel.NAV_ITEMS, "nav");
   document.addEventListener("change", handleSettingChange);
   restoreButton.addEventListener("click", restoreDefaults);

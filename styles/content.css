@@ -20,3 +20,38 @@ html.better-x-hide-chat-drawer [data-testid="chat-drawer-root"],
 html.better-x-hide-chat-drawer [data-testid="DMDrawer"] {
   display: none !important;
 }
+
+/*
+ * 推文卡片控件全部限定在 article[data-testid="tweet"] 内，避免影响个人主页标题、搜索结果账号卡片等区域。
+ * 认证标志使用 X 的稳定 test id；affiliation badge 是紧跟认证 SVG 的独立可点击组织标志。
+ * Grok 的 aria-label 会随语言变化，但品牌词 Grok 保持不变，因此只匹配包含该词的推文按钮。
+ * X 新版移除了分享按钮的 data-testid，改为在操作栏末尾使用带内联 style 的独立包装层；
+ * 隐藏整层才能同时移除图标与 flex 占位。旧 data-testid 选择器继续作为旧版页面的回退。
+ */
+html.better-x-hide-verified-badge article[data-testid="tweet"]
+  [data-testid="User-Name"] [data-testid="icon-verified"],
+html.better-x-hide-affiliation-badge article[data-testid="tweet"]
+  [data-testid="User-Name"] [data-testid="icon-verified"] + div[role="link"],
+html.better-x-hide-post-grok-button article[data-testid="tweet"]
+  button[aria-label*="Grok"],
+html.better-x-hide-post-share-button article[data-testid="tweet"]
+  [data-testid="share"],
+html.better-x-hide-post-share-button article[data-testid="tweet"]
+  [role="group"] > div[style]:not(.tva-download-icon):not(.tva-modal-download-icon) {
+  display: none !important;
+}
+
+/*
+ * 普通推文中的账号 ID 是 tabindex="-1" 的链接，引用推文中则是同属性的 div。
+ * 隐藏它们的直接父容器可以完整折叠原有 flex 宽度；同时清除紧邻圆点分隔符的左内边距，
+ * 避免 ID 消失后名称与圆点之间叠加出双倍空白，并保留圆点右侧到发布时间的正常距离。
+ */
+html.better-x-hide-post-id article[data-testid="tweet"]
+  [data-testid="User-Name"] div:has(> [tabindex="-1"]) {
+  display: none !important;
+}
+
+html.better-x-hide-post-id article[data-testid="tweet"]
+  [data-testid="User-Name"] div:has(> [tabindex="-1"]) + [aria-hidden="true"] {
+  padding-left: 0 !important;
+}

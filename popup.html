@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,15 +11,15 @@
       <img class="hero__icon" src="images/icon-48.png" width="48" height="48" alt="">
       <div>
         <h1>Better X</h1>
-        <p>让时间轴更专注</p>
+        <p>A calmer, more focused X</p>
       </div>
     </header>
 
     <main>
-      <section class="panel panel--master" aria-label="插件总开关">
+      <section class="panel panel--master" aria-label="Better X master switch">
         <label class="setting setting--featured setting--master" for="extension-enabled">
           <span class="setting__copy">
-            <span class="setting__name">启用 Better X</span>
+            <span class="setting__name">Enable Better X</span>
           </span>
           <span class="switch">
             <input id="extension-enabled" type="checkbox" data-setting="enabled">
@@ -32,27 +32,37 @@
         <div class="section-title">
           <span class="section-title__icon" aria-hidden="true">⌁</span>
           <div>
-            <h2 id="timeline-heading">主页时间轴</h2>
-            <p>选择需要显示的内容</p>
+            <h2 id="timeline-heading">Home Timeline</h2>
+            <p>Choose what to show</p>
           </div>
         </div>
 
         <label class="setting setting--featured" for="hide-for-you">
           <span class="setting__copy">
-            <span class="setting__name">为你推荐</span>
+            <span class="setting__name">For You</span>
           </span>
           <span class="switch">
-            <input id="hide-for-you" type="checkbox" data-setting="hideForYouTimeline" aria-label="显示为你推荐时间轴">
+            <input id="hide-for-you" type="checkbox" data-setting="hideForYouTimeline" aria-label="Show the For You timeline">
             <span class="switch__track" aria-hidden="true"></span>
           </span>
         </label>
 
         <label class="setting setting--featured" for="hide-timeline-composer">
           <span class="setting__copy">
-            <span class="setting__name">发帖区域</span>
+            <span class="setting__name">Post composer</span>
           </span>
           <span class="switch">
-            <input id="hide-timeline-composer" type="checkbox" data-setting="hideTimelineComposer" aria-label="显示发帖区域">
+            <input id="hide-timeline-composer" type="checkbox" data-setting="hideTimelineComposer" aria-label="Show the post composer">
+            <span class="switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <label class="setting setting--featured" for="hide-timeline-manage-button">
+          <span class="setting__copy">
+            <span class="setting__name">Manage timelines button</span>
+          </span>
+          <span class="switch">
+            <input id="hide-timeline-manage-button" type="checkbox" data-setting="hideTimelineManageButton" aria-label="Show the Manage timelines button">
             <span class="switch__track" aria-hidden="true"></span>
           </span>
         </label>
@@ -62,8 +72,8 @@
         <div class="section-title">
           <span class="section-title__icon" aria-hidden="true">◫</span>
           <div>
-            <h2 id="right-side-heading">右侧区域</h2>
-            <p>选择需要显示的内容</p>
+            <h2 id="right-side-heading">Right Sidebar</h2>
+            <p>Choose what to show</p>
           </div>
         </div>
 
@@ -74,17 +84,46 @@
         <div class="section-title">
           <span class="section-title__icon" aria-hidden="true">☷</span>
           <div>
-            <h2 id="navigation-heading">左侧导航</h2>
-            <p>选择需要显示的入口</p>
+            <h2 id="navigation-heading">Left Navigation</h2>
+            <p>Choose which items to show</p>
           </div>
         </div>
 
         <div id="navigation-settings" class="settings-list" aria-live="polite"></div>
       </section>
+
+      <section class="panel" data-dependent-panel aria-labelledby="post-cards-heading">
+        <div class="section-title">
+          <span class="section-title__icon" aria-hidden="true">▤</span>
+          <div>
+            <h2 id="post-cards-heading">Post Cards</h2>
+            <p>Choose what to show</p>
+          </div>
+        </div>
+
+        <div id="post-settings" class="settings-list settings-list--compact" aria-live="polite"></div>
+      </section>
+
+      <section class="panel panel--contact" aria-labelledby="contact-developer-heading">
+        <a class="contact-link" href="https://x.com/masoncaiws" target="_blank" rel="noopener noreferrer">
+          <span class="contact-link__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M4.6 4h4.7l3.8 5.1L17.6 4h1.8l-5.5 6.4L20 20h-4.7l-4.2-5.6L6.3 20H4.5l5.8-6.9L4.6 4Zm3.8 1.5 7.7 13h1.6L10 5.5H8.4Z"></path>
+            </svg>
+          </span>
+          <div class="contact-link__copy">
+            <h2 id="contact-developer-heading">Contact the Developer</h2>
+            <span class="contact-link__handle">@masoncaiws</span>
+          </div>
+          <svg class="contact-link__arrow" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 5h11v11h-2V8.4L6.7 18.7l-1.4-1.4L15.6 7H8V5Z"></path>
+          </svg>
+        </a>
+      </section>
     </main>
 
     <footer>
-      <button id="restore-defaults" class="text-button" type="button">恢复默认设置</button>
+      <button id="restore-defaults" class="text-button" type="button">Restore defaults</button>
       <p id="save-status" class="save-status" role="status" aria-live="polite"></p>
     </footer>
 

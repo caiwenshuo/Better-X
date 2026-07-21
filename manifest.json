@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Better X",
-  "version": "0.9.1",
+  "version": "0.17.1",
   "description": "Hide distracting navigation items and the algorithmic For You timeline on X.",
   "icons": {
     "16": "images/icon-16.png",

@@ -1,19 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
   <!--
-    Intent：使用单一 SVG 母版导出所有 Chrome 图标尺寸，确保 16px 到 128px 的几何比例、
-    品牌色和透明圆角完全一致，避免分别缩放或手工修图导致小尺寸边缘发虚。
+    Intent：使用单一 SVG 母版导出所有 Chrome 图标尺寸。两片止血贴直接组成 X，
+    让品牌名称与“修复、改善 X”的产品含义在一个简单符号中同时成立。
   -->
-  <!-- 采用 X 官方图标的黑白高对比体系；轻微深灰描边保证深色浏览器主题中仍能识别边缘。 -->
   <rect x="2" y="2" width="124" height="124" rx="30" fill="#000000" stroke="#2F3336" stroke-width="2"/>
 
-  <!-- 第一条笔画使用锐利斜切端点，接近 X 官方字形的几何语言。 -->
-  <path d="M82 28H97L46 100H31L82 28Z" fill="#FFFFFF"/>
+  <!-- 后层止血贴使用较深灰阶，强化两片胶带的前后交叠关系。 -->
+  <g transform="rotate(-42 64 64)">
+    <rect x="52" y="18" width="24" height="92" rx="12" fill="#AAB8C2" stroke="#D6DEE3" stroke-width="2"/>
+    <rect x="54" y="47" width="20" height="34" rx="5" fill="#657786" stroke="#D6DEE3" stroke-width="1.5"/>
+    <g fill="#536471">
+      <circle cx="59" cy="30" r="2.2"/><circle cx="69" cy="30" r="2.2"/>
+      <circle cx="59" cy="39" r="2.2"/><circle cx="69" cy="39" r="2.2"/>
+      <circle cx="59" cy="89" r="2.2"/><circle cx="69" cy="89" r="2.2"/>
+      <circle cx="59" cy="98" r="2.2"/><circle cx="69" cy="98" r="2.2"/>
+    </g>
+  </g>
 
-  <!--
-    第二条笔画本身就是 toggle：加宽的白色外轮廓继续构成 X 的反斜线，深灰内轨提供
-    独立的开关槽，右下端使用更大的白色旋钮。轨道与旋钮同时可见后，不会再被误读为笔画上的装饰点。
-  -->
-  <path d="M36 30L93 100" stroke="#FFFFFF" stroke-width="19" stroke-linecap="round"/>
-  <path d="M36 30L93 100" stroke="#536471" stroke-width="11" stroke-linecap="round"/>
-  <circle cx="85.5" cy="90.8" r="7" fill="#FFFFFF"/>
+  <!-- 前层止血贴保持高亮白色；吸收垫与透气孔在小尺寸下仍能区分它和普通 X 笔画。 -->
+  <g transform="rotate(42 64 64)">
+    <rect x="52" y="18" width="24" height="92" rx="12" fill="#F7F9F9" stroke="#FFFFFF" stroke-width="2"/>
+    <rect x="54" y="47" width="20" height="34" rx="5" fill="#CFD9DE" stroke="#FFFFFF" stroke-width="1.5"/>
+    <g fill="#657786">
+      <circle cx="59" cy="30" r="2.2"/><circle cx="69" cy="30" r="2.2"/>
+      <circle cx="59" cy="39" r="2.2"/><circle cx="69" cy="39" r="2.2"/>
+      <circle cx="59" cy="89" r="2.2"/><circle cx="69" cy="89" r="2.2"/>
+      <circle cx="59" cy="98" r="2.2"/><circle cx="69" cy="98" r="2.2"/>
+    </g>
+  </g>
 </svg>

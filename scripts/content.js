@@ -10,6 +10,7 @@
   const STYLE_ID = "better-x-styles";
   const HIDDEN_TIMELINE_CLASS = "better-x-hidden-timeline";
   const HIDDEN_COMPOSER_CLASS = "better-x-hidden-composer";
+  const HIDDEN_TIMELINE_MANAGE_CLASS = "better-x-hidden-timeline-manage";
   const HIDDEN_RIGHT_CLASS = "better-x-hidden-right";
   const AUTO_HIDE_HEADER_CLASS = "better-x-auto-hide-header";
   const HIDDEN_HEADER_CLASS = "better-x-auto-hide-header-hidden";
@@ -22,6 +23,11 @@
   const HIDE_SIDEBAR_CLASS = "better-x-hide-sidebar";
   const HIDE_GROK_DRAWER_CLASS = "better-x-hide-grok-drawer";
   const HIDE_CHAT_DRAWER_CLASS = "better-x-hide-chat-drawer";
+  const HIDE_VERIFIED_BADGE_CLASS = "better-x-hide-verified-badge";
+  const HIDE_AFFILIATION_BADGE_CLASS = "better-x-hide-affiliation-badge";
+  const HIDE_POST_GROK_BUTTON_CLASS = "better-x-hide-post-grok-button";
+  const HIDE_POST_ID_CLASS = "better-x-hide-post-id";
+  const HIDE_POST_SHARE_BUTTON_CLASS = "better-x-hide-post-share-button";
   const BANNER_SELECTOR = '[role="banner"]';
   const BANNER_NAVIGATION_SELECTOR = `${BANNER_SELECTOR} nav[role="navigation"]`;
   const COMPOSE_BUTTON_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_NewTweet_Button"]`;
@@ -109,7 +115,7 @@
       `.${CENTERED_TABS_AREA_CLASS} [data-testid="ScrollSnap-prevButtonWrapper"],\n.${CENTERED_TABS_AREA_CLASS} [data-testid="ScrollSnap-nextButtonWrapper"] {\n  display: none !important;\n}`,
       `.${CENTERED_TABS_ACTION_CLASS} {\n  position: relative !important;\n  grid-column: 2 !important;\n  grid-row: 1 !important;\n  justify-self: end !important;\n  z-index: 1 !important;\n}`,
       `@media (prefers-reduced-motion: reduce) {\n  .${AUTO_HIDE_HEADER_CLASS} {\n    transition: none !important;\n  }\n}`,
-      `.${HIDDEN_TIMELINE_CLASS},\n.${HIDDEN_COMPOSER_CLASS},\n.${HIDDEN_RIGHT_CLASS} {\n  display: none !important;\n}`
+      `.${HIDDEN_TIMELINE_CLASS},\n.${HIDDEN_COMPOSER_CLASS},\n.${HIDDEN_TIMELINE_MANAGE_CLASS},\n.${HIDDEN_RIGHT_CLASS} {\n  display: none !important;\n}`
     ].filter(Boolean).join("\n");
   }
 
@@ -130,6 +136,33 @@
     document.documentElement.classList.toggle(
       HIDE_CHAT_DRAWER_CLASS,
       settings.enabled && hiddenRightIds.has("chatDrawer")
+    );
+  }
+
+  function updatePersistentPostStateClasses() {
+    const hiddenPostIds = new Set(settings.hiddenPostItems);
+
+    // Intent：在 html 上维护持久状态 class，后续由静态 CSS 自动命中 X 异步插入的新推文。
+    // 这样无需逐张卡片打 class，也不会因为无限滚动复用 DOM 而短暂恢复已隐藏的标志或按钮。
+    document.documentElement.classList.toggle(
+      HIDE_VERIFIED_BADGE_CLASS,
+      settings.enabled && hiddenPostIds.has("verifiedBadge")
+    );
+    document.documentElement.classList.toggle(
+      HIDE_AFFILIATION_BADGE_CLASS,
+      settings.enabled && hiddenPostIds.has("affiliationBadge")
+    );
+    document.documentElement.classList.toggle(
+      HIDE_POST_GROK_BUTTON_CLASS,
+      settings.enabled && hiddenPostIds.has("grokButton")
+    );
+    document.documentElement.classList.toggle(
+      HIDE_POST_ID_CLASS,
+      settings.enabled && hiddenPostIds.has("accountId")
+    );
+    document.documentElement.classList.toggle(
+      HIDE_POST_SHARE_BUTTON_CLASS,
+      settings.enabled && hiddenPostIds.has("shareButton")
     );
   }
 
@@ -286,7 +319,7 @@
     });
   }
 
-  function applyFullWidthTimelineTabLayout(tabList) {
+  function findHomeTimelineHeaderLayout(tabList) {
     const navigation = tabList?.closest('nav[role="navigation"]');
     const tabArea = navigation?.parentElement;
     const layout = tabArea?.parentElement;
@@ -301,12 +334,43 @@
       && !actionArea.querySelector('[role="tab"]');
 
     if (!isExpectedLayout) {
+      return null;
+    }
+
+    return { layout, tabArea, actionArea };
+  }
+
+  function applyFullWidthTimelineTabLayout(tabList) {
+    const headerLayout = findHomeTimelineHeaderLayout(tabList);
+    if (!headerLayout) {
       return;
     }
 
+    const { layout, tabArea, actionArea } = headerLayout;
     layout.classList.add(CENTERED_TABS_LAYOUT_CLASS);
     tabArea.classList.add(CENTERED_TABS_AREA_CLASS);
     actionArea.classList.add(CENTERED_TABS_ACTION_CLASS);
+  }
+
+  function removeTimelineManageButtonOverrides() {
+    document.querySelectorAll(`.${HIDDEN_TIMELINE_MANAGE_CLASS}`).forEach((element) => {
+      element.classList.remove(HIDDEN_TIMELINE_MANAGE_CLASS);
+    });
+  }
+
+  function applyTimelineManageButtonSetting() {
+    removeTimelineManageButtonOverrides();
+    if (!settings.hideTimelineManageButton) {
+      return;
+    }
+
+    const tabList = findHomeTimelineTabs()[0]?.closest('[role="tablist"]');
+    const actionArea = findHomeTimelineHeaderLayout(tabList)?.actionArea;
+
+    // Intent：管理时间线按钮没有稳定的 data-testid，且 tooltip 文案会随语言变化。
+    // 通过已确认的主页 tablist 定位同一行、紧邻 Tab 区域且只包含操作按钮的兄弟区域，
+    // 可以完整移除按钮占位，同时避免误伤帖子菜单或其他页面的“+”按钮。
+    actionArea?.classList.add(HIDDEN_TIMELINE_MANAGE_CLASS);
   }
 
   function applyTimelineSetting() {
@@ -542,6 +606,7 @@
     }
 
     updatePersistentRightStateClasses();
+    updatePersistentPostStateClasses();
     const styleElement = getOrCreateStyleElement();
     if (!settings.enabled) {
       // Intent：总开关关闭时完整撤销插件施加的 CSS 和 class，同时保留用户的各项子设置，
@@ -550,6 +615,7 @@
       removeTimelineOverrides();
       removeTimelineCenteringOverrides();
       removeComposerOverrides();
+      removeTimelineManageButtonOverrides();
       removeRightOverrides();
       resetTimelineHeaderScrollState();
       removeTimelineHeaderOverrides();
@@ -561,6 +627,7 @@
     styleElement.textContent = buildNavigationCss();
     applyTimelineSetting();
     applyComposerSetting();
+    applyTimelineManageButtonSetting();
     applyTimelineHeaderState();
     applyRightSettings();
     // 必须最后解除 manifest 首帧保护，确保同一任务中已经先写入永久隐藏状态和具体元素 class。
@@ -575,6 +642,7 @@
     // MutationObserver 本身已经会批量处理同一轮 DOM 变化；直接执行可确保在浏览器绘制前完成隐藏，避免 loading 骨架闪现一帧。
     applyTimelineSetting();
     applyComposerSetting();
+    applyTimelineManageButtonSetting();
     applyTimelineHeaderState();
     applyRightSettings();
   }

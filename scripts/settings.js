@@ -8,80 +8,80 @@
   const NAV_ITEMS = Object.freeze([
     {
       id: "explore",
-      label: "探索",
-      description: "搜索与热门内容",
+      label: "Explore",
+      description: "Search and trending content",
       selectors: ['[data-testid="AppTabBar_Explore_Link"]', 'a[href="/explore"]']
     },
     {
       id: "connect",
-      label: "关注推荐",
-      description: "推荐关注的账号",
+      label: "Follow suggestions",
+      description: "Suggested accounts to follow",
       selectors: ['[data-testid="AppTabBar_Follow_Link"]', 'a[href="/i/connect_people"]']
     },
     {
       id: "notifications",
-      label: "通知",
-      description: "互动与系统通知",
+      label: "Notifications",
+      description: "Interactions and system notifications",
       selectors: ['[data-testid="AppTabBar_Notifications_Link"]', 'a[href^="/notifications"]']
     },
     {
       id: "messages",
-      label: "私信",
-      description: "聊天与消息",
+      label: "Messages",
+      description: "Chats and direct messages",
       selectors: ['[data-testid="AppTabBar_DirectMessage_Link"]', 'a[href="/i/chat"]', 'a[href="/messages"]']
     },
     {
       id: "grok",
       label: "Grok",
-      description: "AI 助手入口",
+      description: "AI assistant entry point",
       selectors: ['a[href="/i/grok"]']
     },
     {
       id: "premium",
       label: "Premium",
-      description: "订阅服务入口",
+      description: "Subscription entry point",
       selectors: ['[data-testid="premium-hub-tab"]', 'a[href^="/i/premium"]']
     },
     {
       id: "bookmarks",
-      label: "书签",
-      description: "已收藏的帖子",
+      label: "Bookmarks",
+      description: "Saved posts",
       selectors: ['a[href="/i/bookmarks"]']
     },
     {
       id: "communities",
-      label: "社群",
-      description: "加入的社区",
+      label: "Communities",
+      description: "Joined communities",
       selectors: ['[data-testid="AppTabBar_Communities_Link"]', 'a[href^="/i/communities"]']
     },
     {
       id: "lists",
-      label: "列表",
-      description: "自定义账号列表",
+      label: "Lists",
+      description: "Custom account lists",
       selectors: ['[data-testid="AppTabBar_Lists_Link"]', 'a[href$="/lists"]', 'a[href="/i/lists"]']
     },
     {
       id: "articles",
-      label: "文章",
-      description: "长文章编辑入口",
+      label: "Articles",
+      description: "Long-form article editor",
       selectors: ['a[href="/compose/articles"]']
     },
     {
       id: "jobs",
-      label: "招聘",
-      description: "X Jobs 入口",
+      label: "Jobs",
+      description: "X Jobs entry point",
       selectors: ['a[href^="/jobs"]']
     },
     {
       id: "profile",
-      label: "个人资料",
-      description: "自己的个人主页",
+      label: "Profile",
+      description: "Your profile",
       selectors: ['[data-testid="AppTabBar_Profile_Link"]']
     },
     {
       id: "more",
-      label: "更多",
-      description: "更多功能菜单",
+      label: "More",
+      description: "More features menu",
       selectors: ['[data-testid="AppTabBar_More_Menu"]']
     }
   ]);
@@ -89,43 +89,94 @@
   const RIGHT_ITEMS = Object.freeze([
     {
       id: "searchBox",
-      label: "搜索框",
-      description: "右侧搜索入口"
+      label: "Search bar",
+      description: "Sidebar search entry point"
     },
     {
       id: "whatsHappening",
-      label: "有什么新鲜事",
-      description: "热门趋势卡片"
+      label: "What's happening",
+      description: "Trending topics card"
     },
     {
       id: "whoToFollow",
-      label: "推荐关注的人",
-      description: "账号推荐卡片"
+      label: "Who to follow",
+      description: "Account suggestions card"
     },
     {
       id: "grokDrawer",
-      label: "Grok 按钮",
-      description: "右下角 AI 悬浮入口"
+      label: "Grok button",
+      description: "Floating AI entry point"
     },
     {
       id: "chatDrawer",
-      label: "聊天按钮",
-      description: "右下角聊天悬浮入口"
+      label: "Chat button",
+      description: "Floating chat entry point"
+    }
+  ]);
+
+  const POST_ITEMS = Object.freeze([
+    {
+      id: "accountId",
+      label: "ID (@username)",
+      description: "Account ID shown next to the display name"
+    },
+    {
+      id: "verifiedBadge",
+      label: "Verified badge",
+      description: "X account verification badge"
+    },
+    {
+      id: "affiliationBadge",
+      label: "Affiliation badge",
+      description: "Organization affiliation badge"
+    },
+    {
+      id: "grokButton",
+      label: "Ask Grok button",
+      description: "Grok actions on posts"
+    },
+    {
+      id: "shareButton",
+      label: "Share button",
+      description: "Share action under posts"
     }
   ]);
 
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     hideForYouTimeline: true,
-    // 发帖区域是用户主动创作的入口，新开关默认关闭，避免更新插件后未经选择就改变主页布局。
-    hideTimelineComposer: false,
-    hiddenNavItems: Object.freeze(["explore", "connect", "grok", "premium"]),
-    // 新增设置默认保持显示，避免版本升级后未经用户选择就改变已有页面布局。
-    hiddenRightItems: Object.freeze([])
+    hideTimelineComposer: true,
+    // 管理时间线属于可选操作入口；新增设置默认保持显示，由用户主动关闭后再隐藏。
+    hideTimelineManageButton: false,
+    // Intent：默认仅保留高频的互动与个人入口，让首次安装和“Restore defaults”都得到用户确认过的精简导航。
+    hiddenNavItems: Object.freeze([
+      "explore",
+      "connect",
+      "grok",
+      "premium",
+      "communities",
+      "articles",
+      "jobs"
+    ]),
+    // Intent：右栏和推文装饰默认全部收起，避免页面首次加载时先出现干扰内容或其 loading 占位。
+    hiddenRightItems: Object.freeze([
+      "searchBox",
+      "whatsHappening",
+      "whoToFollow",
+      "grokDrawer",
+      "chatDrawer"
+    ]),
+    hiddenPostItems: Object.freeze([
+      "accountId",
+      "verifiedBadge",
+      "affiliationBadge",
+      "grokButton"
+    ])
   });
 
   const supportedNavIds = new Set(NAV_ITEMS.map((item) => item.id));
   const supportedRightIds = new Set(RIGHT_ITEMS.map((item) => item.id));
+  const supportedPostIds = new Set(POST_ITEMS.map((item) => item.id));
 
   function normalizeItemIds(candidateIds, supportedIds, defaultIds) {
     return Array.isArray(candidateIds)
@@ -147,6 +198,11 @@
       supportedRightIds,
       DEFAULT_SETTINGS.hiddenRightItems
     );
+    const hiddenPostItems = normalizeItemIds(
+      candidate.hiddenPostItems,
+      supportedPostIds,
+      DEFAULT_SETTINGS.hiddenPostItems
+    );
 
     return {
       // Intent：旧版本的已保存设置没有 enabled 字段；升级后应保持插件继续启用，避免行为突然改变。
@@ -159,8 +215,12 @@
       hideTimelineComposer: typeof candidate.hideTimelineComposer === "boolean"
         ? candidate.hideTimelineComposer
         : DEFAULT_SETTINGS.hideTimelineComposer,
+      hideTimelineManageButton: typeof candidate.hideTimelineManageButton === "boolean"
+        ? candidate.hideTimelineManageButton
+        : DEFAULT_SETTINGS.hideTimelineManageButton,
       hiddenNavItems,
-      hiddenRightItems
+      hiddenRightItems,
+      hiddenPostItems
     };
   }
 
@@ -168,6 +228,7 @@
     STORAGE_KEY,
     NAV_ITEMS,
     RIGHT_ITEMS,
+    POST_ITEMS,
     DEFAULT_SETTINGS,
     normalizeSettings
   });

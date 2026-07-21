@@ -106,7 +106,11 @@
               const fixtureSettings = {
                 ...defaults.betterXSettings,
                 hideTimelineComposer: true,
-                hiddenRightItems: ["searchBox", "whatsHappening", "whoToFollow", "grokDrawer", "chatDrawer"]
+                hideTimelineManageButton: true,
+                hiddenRightItems: ["searchBox", "whatsHappening", "whoToFollow", "grokDrawer", "chatDrawer"],
+                // 测试夹具主动隐藏全部 Post Cards 项，用于验证总开关关闭时能完整恢复原生操作栏。
+                // 产品默认值不包含 shareButton，因此真实用户首次安装时分享按钮仍保持显示。
+                hiddenPostItems: ["accountId", "verifiedBadge", "affiliationBadge", "grokButton", "shareButton"]
               };
               globalThis.__fixtureSettings = fixtureSettings;
               callback({
@@ -212,6 +216,27 @@
         </div>
       </div>
       <div id="timeline-content-spacer" style="height: 1800px;">Timeline content</div>
+      <article id="fixture-tweet" data-testid="tweet">
+        <div data-testid="User-Name" style="display: flex; align-items: center;">
+          <span id="fixture-display-name">DHH</span>
+          <span>
+            <svg id="fixture-verified-badge" data-testid="icon-verified" aria-label="Verified account"></svg>
+            <div id="fixture-affiliation-badge" role="link"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""></div>
+          </span>
+          <div id="fixture-post-metadata" style="display: flex; margin-left: 4px;">
+            <div id="fixture-post-id-container"><a id="fixture-post-id" href="/fixture" tabindex="-1">@fixture</a></div>
+            <div id="fixture-post-separator" aria-hidden="true" style="padding: 0 4px;">·</div>
+            <time>4h</time>
+          </div>
+        </div>
+        <button id="fixture-post-grok-button" type="button" aria-label="Grok actions">Grok</button>
+        <div role="group" aria-label="Post actions">
+          <!-- Intent：模拟 X 2026 年新版 DOM：分享按钮已无 data-testid，只有末端包装层带内联 style。 -->
+          <div id="fixture-post-share-slot" style="margin-left: 8px;">
+            <button id="fixture-post-share-button" type="button" aria-label="Share post">Share</button>
+          </div>
+        </div>
+      </article>
     </main>
     <div data-testid="sidebarColumn">
       <div id="right-search-container" style="position: fixed; width: 350px; height: 53px;">
@@ -247,6 +272,8 @@
     <div id="chat-drawer" data-testid="chat-drawer-root">Chat</div>
     <button id="fixture-disable-extension" type="button">Disable extension</button>
     <button id="fixture-enable-extension" type="button">Enable extension</button>
+    <button id="fixture-show-manage-button" type="button">Show Manage timelines button</button>
+    <button id="fixture-hide-manage-button" type="button">Hide Manage timelines button</button>
     <script>
       document.getElementById("following").addEventListener("click", () => {
         document.getElementById("for-you").setAttribute("aria-selected", "false");
@@ -267,11 +294,31 @@
         });
       }
 
+      function emitManageButtonSetting(hidden) {
+        globalThis.__fixtureSettings = {
+          ...globalThis.__fixtureSettings,
+          hideTimelineManageButton: hidden
+        };
+        globalThis.__storageChangeListeners.forEach((listener) => {
+          listener({
+            betterXSettings: {
+              newValue: globalThis.__fixtureSettings
+            }
+          }, "sync");
+        });
+      }
+
       document.getElementById("fixture-disable-extension").addEventListener("click", () => {
         emitEnabledSetting(false);
       });
       document.getElementById("fixture-enable-extension").addEventListener("click", () => {
         emitEnabledSetting(true);
+      });
+      document.getElementById("fixture-show-manage-button").addEventListener("click", () => {
+        emitManageButtonSetting(false);
+      });
+      document.getElementById("fixture-hide-manage-button").addEventListener("click", () => {
+        emitManageButtonSetting(true);
       });
     </script>
     <script src="/scripts/settings.js"></script>
