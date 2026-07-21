@@ -155,6 +155,14 @@
   }
 
   function extractEntryIds(entry) {
+    const entryId = String(entry?.entryId || "");
+    // Intent：X 会把 promoted-tweet 广告混在 Following 时间轴响应中，但广告可能被 X Premium、
+    // 广告拦截器或其他扩展在渲染前移除。若把它们计入未读，页面将永远没有对应 article 能进入
+    // 可视区并完成扣减。未读进度只统计普通时间轴内容，因此在响应解析边界直接排除广告条目。
+    if (/^promoted-tweet-/.test(entryId)) {
+      return [];
+    }
+
     const ids = [];
     const directId = extractItemId(entry?.content?.itemContent);
     if (directId) {
@@ -173,7 +181,7 @@
     // Intent：仅把 entryId 作为主推文缺少 tweet_results 时的回退。
     // 不递归扫描整个响应，避免把引用推文、推荐卡片中的推文误计为新的时间轴条目。
     if (ids.length === 0) {
-      const fallbackMatch = String(entry?.entryId || "").match(/^tweet-(\d+)$/);
+      const fallbackMatch = entryId.match(/^tweet-(\d+)$/);
       if (fallbackMatch) {
         ids.push(fallbackMatch[1]);
       }

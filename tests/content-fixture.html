@@ -187,7 +187,11 @@
               }
             : { rest_id: String(id) };
           entries.push({
-            entryId: `tweet-${id}`,
+            // Intent：X 的接口会返回广告，即使广告拦截器随后使页面完全不渲染对应 article。
+            // 把 149 设为 promoted-tweet，验证它不会进入未读计数并导致进度永久残留。
+            entryId: id === 149
+              ? `promoted-tweet-${id}-fixture-campaign`
+              : `tweet-${id}`,
             content: {
               itemContent: {
                 tweet_results: {
