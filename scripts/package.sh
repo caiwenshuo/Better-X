@@ -22,7 +22,9 @@ zip -qr "$OUTPUT_FILE" \
   images/icon-128.png \
   images/icon-master.svg \
   scripts/settings.js \
+  scripts/timeline-bridge.js \
   scripts/content.js \
+  scripts/unread.js \
   scripts/popup.js \
   styles/content.css \
   styles/popup.css

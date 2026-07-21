@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Better X",
-  "version": "0.17.1",
+  "name": "Better X - Control Panel for Twitter",
+  "version": "0.18.17",
   "description": "Hide distracting navigation items and the algorithmic For You timeline on X.",
   "icons": {
     "16": "images/icon-16.png",
@@ -10,7 +10,7 @@
     "128": "images/icon-128.png"
   },
   "action": {
-    "default_title": "Better X",
+    "default_title": "Better X - Control Panel for Twitter",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "images/icon-16.png",
@@ -26,12 +26,24 @@
         "https://x.com/*",
         "https://twitter.com/*"
       ],
+      "js": [
+        "scripts/timeline-bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
       "css": [
         "styles/content.css"
       ],
       "js": [
         "scripts/settings.js",
-        "scripts/content.js"
+        "scripts/content.js",
+        "scripts/unread.js"
       ],
       "run_at": "document_start"
     }

@@ -83,6 +83,14 @@
         height: 1.75rem;
       }
 
+      #fixture-x-logo {
+        display: flex;
+        width: 52px;
+        height: 52px;
+        align-items: center;
+        justify-content: center;
+      }
+
       #fixture-account-switcher {
         display: flex;
         width: 259px;
@@ -97,8 +105,18 @@
     </style>
     <script>
       // Intent：在不安装插件、不修改真实 X 页面和用户现有插件的前提下，提供一个最小 X DOM 做内容脚本回归验证。
+      globalThis.__fixtureScenario = new URLSearchParams(location.search).get("scenario") || "exact";
       history.replaceState({}, "", "/home");
       globalThis.__storageChangeListeners = [];
+      globalThis.__fixtureLocalStorage = {
+        betterXUnreadState: {
+          // exact 场景会在第 4 个分页响应中遇到边界；cap 场景在累计 100 条时仍不会遇到边界。
+          lastReadId: ["first", "first-feature-off"].includes(globalThis.__fixtureScenario)
+            ? null
+            : globalThis.__fixtureScenario === "cap" ? "1" : "75",
+          readPostIds: []
+        }
+      };
       globalThis.chrome = {
         storage: {
           sync: {
@@ -107,6 +125,8 @@
                 ...defaults.betterXSettings,
                 hideTimelineComposer: true,
                 hideTimelineManageButton: true,
+                // 默认测试场景覆盖完整未读流程；feature-off 专门验证默认关闭时桥接不解析或追加分页。
+                showUnreadCount: !globalThis.__fixtureScenario.includes("feature-off"),
                 hiddenRightItems: ["searchBox", "whatsHappening", "whoToFollow", "grokDrawer", "chatDrawer"],
                 // 测试夹具主动隐藏全部 Post Cards 项，用于验证总开关关闭时能完整恢复原生操作栏。
                 // 产品默认值不包含 shareButton，因此真实用户首次安装时分享按钮仍保持显示。
@@ -119,6 +139,28 @@
               });
             }
           },
+          local: {
+            get(defaults, callback) {
+              callback({
+                ...defaults,
+                ...globalThis.__fixtureLocalStorage
+              });
+            },
+            set(values, callback) {
+              const changes = {};
+              Object.entries(values).forEach(([key, newValue]) => {
+                changes[key] = {
+                  oldValue: globalThis.__fixtureLocalStorage[key],
+                  newValue
+                };
+                globalThis.__fixtureLocalStorage[key] = newValue;
+              });
+              globalThis.__storageChangeListeners.forEach((listener) => {
+                listener(changes, "local");
+              });
+              callback?.();
+            }
+          },
           onChanged: {
             addListener(listener) {
               globalThis.__storageChangeListeners.push(listener);
@@ -126,10 +168,97 @@
           }
         }
       };
+
+      globalThis.__timelineRequestCount = 0;
+      globalThis.__timelineRequestedCursors = [];
+
+      function createTimelineEntries(startId, endId, bottomCursor) {
+        const entries = [];
+        for (let id = startId; id >= endId; id -= 1) {
+          const result = id === 150
+            ? {
+                // Intent：模拟 X 的转推响应：API 顶层是转推动作 ID，页面实际链接到原推文 ID。
+                rest_id: "150",
+                legacy: {
+                  retweeted_status_result: {
+                    result: { rest_id: "9150" }
+                  }
+                }
+              }
+            : { rest_id: String(id) };
+          entries.push({
+            entryId: `tweet-${id}`,
+            content: {
+              itemContent: {
+                tweet_results: {
+                  result
+                }
+              }
+            }
+          });
+        }
+        if (bottomCursor) {
+          entries.push({
+            entryId: `cursor-bottom-${bottomCursor}`,
+            content: {
+              cursorType: "Bottom",
+              value: bottomCursor
+            }
+          });
+        }
+        return entries;
+      }
+
+      function createTimelineResponse(cursor) {
+        const pages = {
+          "": [150, 131, "c1"],
+          c1: [130, 111, "c2"],
+          c2: [110, 91, "c3"],
+          c3: [90, 71, "c4"],
+          c4: [70, 51, "c5"]
+        };
+        const [startId, endId, bottomCursor] = pages[cursor || ""] || [50, 31, null];
+        return {
+          data: {
+            home: {
+              home_timeline_urt: {
+                instructions: [{
+                  type: "TimelineAddEntries",
+                  entries: createTimelineEntries(startId, endId, bottomCursor)
+                }]
+              }
+            }
+          }
+        };
+      }
+
+      const fixtureFetchFallback = globalThis.fetch.bind(globalThis);
+      globalThis.fetch = async function fixtureFetch(input, init) {
+        const requestUrl = input && typeof input.url === "string"
+          ? input.url
+          : new URL(String(input), location.href).href;
+        // Intent：非时间轴请求必须在构造 Request 之前直接透传。
+        // 从已有 Request 再构造一次会占用其 body，导致下游原生 fetch 报“already been used”，
+        // 这也是时间轴桥接回归测试需要明确防守的真实浏览器风险。
+        if (!requestUrl.includes("/HomeLatestTimeline")) {
+          return fixtureFetchFallback(input, init);
+        }
+
+        const request = new Request(input, init);
+        const variables = JSON.parse(new URL(request.url).searchParams.get("variables") || "{}");
+        const cursor = variables.cursor || "";
+        globalThis.__timelineRequestCount += 1;
+        globalThis.__timelineRequestedCursors.push(cursor);
+        return new Response(JSON.stringify(createTimelineResponse(cursor)), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      };
     </script>
   </head>
   <body>
     <header role="banner">
+      <a id="fixture-x-logo" href="/home" aria-label="X">X</a>
       <nav role="navigation">
         <a href="/home" data-testid="AppTabBar_Home_Link">
           <div>
@@ -226,7 +355,7 @@
           <div id="fixture-post-metadata" style="display: flex; margin-left: 4px;">
             <div id="fixture-post-id-container"><a id="fixture-post-id" href="/fixture" tabindex="-1">@fixture</a></div>
             <div id="fixture-post-separator" aria-hidden="true" style="padding: 0 4px;">·</div>
-            <time>4h</time>
+            <a id="fixture-post-permalink" href="/fixture/status/9150"><time>4h</time></a>
           </div>
         </div>
         <button id="fixture-post-grok-button" type="button" aria-label="Grok actions">Grok</button>
@@ -274,6 +403,8 @@
     <button id="fixture-enable-extension" type="button">Enable extension</button>
     <button id="fixture-show-manage-button" type="button">Show Manage timelines button</button>
     <button id="fixture-hide-manage-button" type="button">Hide Manage timelines button</button>
+    <button id="fixture-open-post" type="button">Open post detail</button>
+    <button id="fixture-return-home" type="button">Return to timeline</button>
     <script>
       document.getElementById("following").addEventListener("click", () => {
         document.getElementById("for-you").setAttribute("aria-selected", "false");
@@ -320,8 +451,32 @@
       document.getElementById("fixture-hide-manage-button").addEventListener("click", () => {
         emitManageButtonSetting(true);
       });
+
+      document.getElementById("fixture-open-post").addEventListener("click", () => {
+        history.pushState({}, "", "/fixture/status/150");
+        document.body.append(document.createComment("fixture post route"));
+      });
+      document.getElementById("fixture-return-home").addEventListener("click", () => {
+        const accountSwitcher = document.getElementById("fixture-account-switcher");
+        const accountParent = accountSwitcher.parentElement;
+        const nextSibling = accountSwitcher.nextSibling;
+        accountSwitcher.remove();
+        history.pushState({}, "", "/home");
+        document.body.append(document.createComment("fixture home route before sidebar"));
+        // Intent：模拟 X 返回时间轴时先恢复路由和数据、稍后才重建左下角账号区域的真实竞态。
+        window.setTimeout(() => {
+          accountParent.insertBefore(accountSwitcher, nextSibling);
+        }, 120);
+      });
     </script>
+    <script src="/scripts/timeline-bridge.js"></script>
     <script src="/scripts/settings.js"></script>
     <script src="/scripts/content.js"></script>
+    <script src="/scripts/unread.js"></script>
+    <script>
+      const initialTimelineUrl = new URL("/i/api/graphql/fixture/HomeLatestTimeline", location.href);
+      initialTimelineUrl.searchParams.set("variables", JSON.stringify({ count: 20 }));
+      globalThis.fetch(initialTimelineUrl.href);
+    </script>
   </body>
 </html>

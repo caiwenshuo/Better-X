@@ -1,8 +1,8 @@
-# Better X
+# Better X - Control Panel for Twitter
 
 一个轻量的 Chrome Manifest V3 插件，用来减少 X 网页版中的干扰内容。
 
-## v0.17.1 功能
+## v0.18.17 功能
 
 - 提供插件总开关，可一键暂停或恢复所有页面调整，同时保留各项子设置。
 - 隐藏主页的“为你推荐”时间轴，并在需要时自动切换到“正在关注”。
@@ -10,6 +10,11 @@
 - 隐藏“为你推荐”后，同时移除顶部 Tab 组件中无效的左右翻页箭头，避免 hover 时出现类似返回按钮的控件。
 - 可独立隐藏主页时间轴顶部的发帖区域，包括头像、输入框、工具栏和发帖按钮。
 - 可独立显示或隐藏主页顶部的 Manage timelines（“+”）按钮，不影响 Following 标题居中与顶部栏滚动行为。
+- 可在左侧栏顶部 X Logo 右侧显示带 `Unread` 文字标识的未读数量；数字使用低对比度灰色胶囊，避免像通知警报一样抢占注意力。首次启用会用第 101 条建立本地边界，形成最多 100 条可递减的初始未读区间；之后找到上次已读位置时显示准确数字，累计 100 条仍未找到时显示 `100+`。推文只要进入可视区域就会立即计为已读，剩余数量实时递减并在本地保留进度；点击该控件后可从英文菜单选择 `Mark all as read`。
+- 从贴文详情返回主页时，即使 X 延迟重建左侧账号区域，`Unread` 控件也会恢复最后一次数字，不再退回空徽标或 loading 状态。
+- 未读功能或插件总开关关闭时，时间轴桥接不会解析响应内容或追加分页，只保留不含响应数据的 Following 请求模板；未读控件自身的 DOM 变化也不会重新触发全页扫描，避免主页持续 loading。
+- 用户在已经打开的 X 页面中开启 Unread count 后，插件会复用此前旁路保存的 Following 请求模板立即初始化计数，无需刷新页面，也不会一直停留在 `…`。
+- 未读计数会把转推 API 的内部包装 ID 映射为页面实际显示的原推文 ID；仅当对应推文真正进入可视区域时才逐条扣减，不再根据用户到达的最深位置推断其他条目已经读过。
 - 主页时间轴吸顶栏会在向下滚动时收起，在向上滚动或回到页面顶部时重新显示。
 - 独立隐藏左侧导航中的探索、关注推荐、通知、私信、Grok、Premium、书签、社群、列表、文章、招聘、个人资料和更多入口。
 - 左侧栏默认仅显示导航图标并隐藏发帖按钮；鼠标进入左栏或键盘焦点位于其中时，统一显示所有文字标签和发帖按钮。
@@ -27,7 +32,7 @@
 - 设置修改后会立即应用到已经打开的 X 页面，无需刷新。
 - 设置弹窗中的内容开关统一为“开启表示显示、关闭表示隐藏”，并使用内容名称作为文案，不再混用“隐藏某项”的反向表达。
 
-默认隐藏“为你推荐”、主页发帖区域、右侧区域的全部五项，以及推文卡片中的账号 ID、认证标志、affiliation 标志和 Ask Grok 按钮；Manage timelines 与 Share 按钮默认显示。左侧导航默认隐藏 Explore、Follow suggestions、Grok、Premium、Communities、Articles 和 Jobs，保留 Notifications、Messages、Bookmarks、Lists、Profile 与 More。首次安装和点击 “Restore defaults” 都会使用这套配置。
+默认隐藏“为你推荐”、主页发帖区域、右侧区域的全部五项，以及推文卡片中的账号 ID、认证标志、affiliation 标志和 Ask Grok 按钮；Manage timelines 与 Share 按钮默认显示，Unread count 默认关闭。左侧导航默认隐藏 Explore、Follow suggestions、Grok、Premium、Communities、Articles 和 Jobs，保留 Notifications、Messages、Bookmarks、Lists、Profile 与 More。首次安装和点击 “Restore defaults” 都会使用这套配置。
 
 ## 本地安装
 
@@ -43,7 +48,9 @@
 manifest.json            Chrome 插件清单
 popup.html               设置弹窗
 scripts/settings.js      设置模型、默认值与 X 元素选择器
+scripts/timeline-bridge.js 在 X 页面上下文捕获 Following 分页并按需请求后续页面
 scripts/content.js       页面隐藏与时间轴切换逻辑
+scripts/unread.js        未读边界、100 条上限和 Following badge
 scripts/popup.js         设置界面与存储逻辑
 styles/content.css       早于页面绘制生效的右栏首帧保护样式
 styles/popup.css         弹窗样式
@@ -62,4 +69,4 @@ images/                  插件图标
 ./scripts/package.sh
 ```
 
-压缩包会输出到 `dist/better-x-v0.17.1.zip`。
+压缩包会输出到 `dist/better-x-v0.18.17.zip`。

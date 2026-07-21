@@ -1,0 +1,920 @@
+(function initializeUnreadCount() {
+  "use strict";
+
+  const settingsModel = globalThis.BetterXSettings;
+  if (!settingsModel) {
+    console.error("[Better X] Settings model is unavailable for unread counting.");
+    return;
+  }
+
+  const READ_STATE_KEY = "betterXUnreadState";
+  const UNREAD_LIMIT = 100;
+  const PAGE_EVENT = "better-x:timeline-page";
+  const ENABLE_EVENT = "better-x:timeline-capture-enable";
+  const DISABLE_EVENT = "better-x:timeline-capture-disable";
+  const START_EVENT = "better-x:timeline-start";
+  const NEXT_EVENT = "better-x:timeline-request-next";
+  const STOP_EVENT = "better-x:timeline-stop";
+  const ERROR_EVENT = "better-x:timeline-error";
+  const STYLE_ID = "better-x-unread-styles";
+  const BADGE_CLASS = "better-x-unread-badge";
+  const BADGE_LABEL_CLASS = "better-x-unread-label";
+  const BADGE_COUNT_CLASS = "better-x-unread-count";
+  const MENU_ID = "better-x-unread-menu";
+  const MENU_CLASS = "better-x-unread-menu";
+  const MENU_OPTION_CLASS = "better-x-unread-menu-option";
+  const NEXT_PAGE_DELAY = 180;
+  const MAX_STORED_READ_IDS = 200;
+
+  let settings = settingsModel.normalizeSettings(settingsModel.DEFAULT_SETTINGS);
+  let lastReadId = null;
+  let readPostIds = new Set();
+  const visiblePostIds = new Set();
+  let settingsReady = false;
+  let readStateReady = false;
+  let observer = null;
+  let tweetVisibilityObserver = null;
+  let pendingInitialPage = null;
+  let session = null;
+  let nextPageTimer = null;
+  let persistReadStateTimer = null;
+  let visibleScanFrame = null;
+  let badgePositionFrame = null;
+  let openReadMenu = null;
+  let badgeValue = "…";
+  let badgeLoading = true;
+  let lastInitialPageId = null;
+  let lastKnownPathname = location.pathname;
+
+  function isFeatureActive() {
+    return settingsReady
+      && readStateReady
+      && settings.enabled
+      && settings.showUnreadCount
+      && location.pathname === "/home";
+  }
+
+  function isCaptureEnabled() {
+    return settingsReady
+      && settings.enabled
+      && settings.showUnreadCount;
+  }
+
+  function normalizeId(value) {
+    return /^\d+$/.test(String(value || "")) ? String(value) : null;
+  }
+
+  function normalizeReadIds(values) {
+    if (!Array.isArray(values)) {
+      return new Set();
+    }
+
+    return new Set(values
+      .map(normalizeId)
+      .filter(Boolean)
+      .slice(-MAX_STORED_READ_IDS));
+  }
+
+  function getOrCreateStyleElement() {
+    let style = document.getElementById(STYLE_ID);
+    if (style) {
+      return style;
+    }
+
+    style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = `
+      .${BADGE_CLASS} {
+        position: fixed;
+        z-index: 2147483646;
+        display: inline-flex;
+        box-sizing: border-box;
+        height: 40px;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: rgb(15, 20, 25);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      .${BADGE_CLASS}:hover {
+        background: rgba(15, 20, 25, 0.1);
+      }
+
+      .${BADGE_CLASS}:focus-visible {
+        outline: 2px solid rgb(29, 155, 240);
+        outline-offset: 2px;
+      }
+
+      .${BADGE_LABEL_CLASS} {
+        font-size: 15px;
+        font-weight: 700;
+        line-height: 20px;
+      }
+
+      .${BADGE_COUNT_CLASS} {
+        box-sizing: border-box;
+        min-width: 24px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        /* Intent：未读数是辅助阅读进度，不应像通知警报一样抢占注意力。
+           使用 X 的次级文字灰配合低对比度底色，保留数字边界但移除高饱和蓝色。 */
+        background: rgba(83, 100, 113, 0.12);
+        color: rgb(83, 100, 113);
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 18px;
+        text-align: center;
+      }
+
+      .${BADGE_CLASS}[data-loading="true"] .${BADGE_COUNT_CLASS} {
+        background: rgba(83, 100, 113, 0.08);
+        color: rgba(83, 100, 113, 0.72);
+      }
+
+      .${MENU_CLASS} {
+        position: fixed;
+        z-index: 2147483647;
+        box-sizing: border-box;
+        min-width: 164px;
+        padding: 6px;
+        border: 1px solid rgba(83, 100, 113, 0.28);
+        border-radius: 12px;
+        background: white;
+        color: rgb(15, 20, 25);
+        box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);
+      }
+
+      .${MENU_OPTION_CLASS} {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 10px 12px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: 700 14px/18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      .${MENU_OPTION_CLASS}:hover,
+      .${MENU_OPTION_CLASS}:focus-visible {
+        outline: none;
+        background: rgba(29, 155, 240, 0.12);
+      }
+    `;
+    (document.head || document.documentElement).append(style);
+    return style;
+  }
+
+  function findUnreadAnchor() {
+    // X Logo 的 aria-label 使用稳定品牌词；第二个选择器用于兼容未提供 aria-label 的布局，
+    // 并明确排除导航中的 Home Tab，避免把 Unread 放到主页图标旁边。
+    return document.querySelector('[role="banner"] a[aria-label="X"]')
+      || document.querySelector(
+        '[role="banner"] a[href="/home"]:not([data-testid="AppTabBar_Home_Link"])'
+      );
+  }
+
+  function removeUnreadBadge() {
+    document.querySelectorAll(`.${BADGE_CLASS}`).forEach((badge) => {
+      if (openReadMenu?.badge === badge) {
+        closeReadMenu();
+      }
+      badge.remove();
+    });
+  }
+
+  function positionUnreadBadge(badge, anchor) {
+    if (!badge?.isConnected || !anchor?.isConnected) {
+      return;
+    }
+
+    const anchorRect = anchor.getBoundingClientRect();
+    if (anchorRect.width <= 0 || anchorRect.height <= 0) {
+      badge.style.visibility = "hidden";
+      return;
+    }
+
+    badge.style.visibility = "visible";
+    const badgeWidth = badge.getBoundingClientRect().width || badge.offsetWidth || 96;
+    const badgeHeight = badge.offsetHeight || 40;
+    // Intent：Unread 以顶部 X Logo 为锚点，排列在 Logo 右侧并垂直居中。
+    // 不再移动左下角账号“更多”按钮，避免其 hover 布局变化影响未读控件的位置。
+    badge.style.left = `${Math.max(8, Math.min(
+      window.innerWidth - badgeWidth - 8,
+      anchorRect.right + 8
+    ))}px`;
+    badge.style.top = `${Math.max(8, Math.min(
+      window.innerHeight - badgeHeight - 8,
+      anchorRect.top + ((anchorRect.height - badgeHeight) / 2)
+    ))}px`;
+  }
+
+  function scheduleBadgePosition() {
+    if (badgePositionFrame !== null) {
+      return;
+    }
+    badgePositionFrame = window.requestAnimationFrame(() => {
+      badgePositionFrame = null;
+      const badge = document.querySelector(`.${BADGE_CLASS}`);
+      const anchor = findUnreadAnchor();
+      if (badge && anchor) {
+        positionUnreadBadge(badge, anchor);
+      }
+    });
+  }
+
+  function getBadge() {
+    if (!isFeatureActive()) {
+      removeUnreadBadge();
+      return null;
+    }
+
+    getOrCreateStyleElement();
+    const anchor = findUnreadAnchor();
+    if (!anchor) {
+      removeUnreadBadge();
+      return null;
+    }
+
+    let badge = document.querySelector(`body > .${BADGE_CLASS}`);
+    if (!badge) {
+      badge = document.createElement("button");
+      badge.type = "button";
+      badge.className = BADGE_CLASS;
+      badge.setAttribute("aria-haspopup", "menu");
+      badge.setAttribute("aria-expanded", "false");
+      badge.setAttribute("aria-controls", MENU_ID);
+      badge.title = "Unread actions";
+      badge.addEventListener("click", toggleReadMenu);
+      const label = document.createElement("span");
+      label.className = BADGE_LABEL_CLASS;
+      label.textContent = "Unread";
+      const count = document.createElement("span");
+      count.className = BADGE_COUNT_CLASS;
+      count.textContent = "…";
+      badge.append(label, count);
+      document.body.append(badge);
+
+      const bodyStyle = getComputedStyle(document.body);
+      badge.style.color = bodyStyle.color;
+    }
+    positionUnreadBadge(badge, anchor);
+    applyBadgeState(badge);
+    return badge;
+  }
+
+  function applyBadgeState(badge) {
+    const count = badge.querySelector(`.${BADGE_COUNT_CLASS}`);
+    // Intent：badge 本身位于全页 MutationObserver 的监听范围内。即使数字没有变化，重复设置
+    // textContent 也会制造新的 childList 记录，并再次触发 getBadge，形成持续的观察器反馈循环。
+    // 只在显示值真正变化时写 DOM，既避免页面首载被微任务阻塞，也减少时间轴滚动时的无效工作。
+    if (count && count.textContent !== badgeValue) {
+      count.textContent = badgeValue;
+    }
+    badge.dataset.loading = String(badgeLoading);
+    badge.setAttribute(
+      "aria-label",
+      badgeLoading
+        ? "Calculating unread posts. Open actions."
+        : `${badgeValue} unread posts. Open actions.`
+    );
+  }
+
+  function renderBadge(value, loading = false) {
+    // Intent：X 返回时间轴时会先恢复数据、稍后才重建左侧账号区域。
+    // 始终先保存显示状态，即使此刻找不到锚点；后续 getBadge 创建新控件时会自动补写数字，
+    // 避免从贴文详情返回主页后只剩空徽标或 loading 圆点。
+    badgeValue = String(value);
+    badgeLoading = loading;
+    const badge = getBadge();
+    if (badge) {
+      applyBadgeState(badge);
+    }
+  }
+
+  function closeReadMenu({ restoreFocus = false } = {}) {
+    if (!openReadMenu) {
+      return;
+    }
+
+    const { badge, menu } = openReadMenu;
+    openReadMenu = null;
+    badge?.setAttribute("aria-expanded", "false");
+    menu.remove();
+    if (restoreFocus && badge?.isConnected) {
+      badge.focus();
+    }
+  }
+
+  function positionReadMenu() {
+    if (!openReadMenu) {
+      return;
+    }
+
+    const { badge, menu } = openReadMenu;
+    if (!badge.isConnected) {
+      closeReadMenu();
+      return;
+    }
+
+    const badgeRect = badge.getBoundingClientRect();
+    const menuWidth = menu.offsetWidth || 164;
+    const left = Math.max(8, Math.min(
+      window.innerWidth - menuWidth - 8,
+      badgeRect.right - menuWidth
+    ));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${Math.max(
+      8,
+      Math.min(window.innerHeight - menu.offsetHeight - 8, badgeRect.bottom + 8)
+    )}px`;
+  }
+
+  function showReadMenu(badge) {
+    closeReadMenu();
+
+    const menu = document.createElement("div");
+    menu.id = MENU_ID;
+    menu.className = MENU_CLASS;
+    menu.setAttribute("role", "menu");
+
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = MENU_OPTION_CLASS;
+    option.setAttribute("role", "menuitem");
+    option.textContent = "Mark all as read";
+    option.addEventListener("click", handleMarkAllRead);
+    menu.append(option);
+    document.body.append(menu);
+
+    // 跟随 X 当前主题，而不是假设操作系统主题与 X 的浅色/深色设置一致。
+    const bodyStyle = getComputedStyle(document.body);
+    if (bodyStyle.backgroundColor !== "rgba(0, 0, 0, 0)") {
+      menu.style.backgroundColor = bodyStyle.backgroundColor;
+    }
+    menu.style.color = bodyStyle.color;
+
+    openReadMenu = { badge, menu };
+    badge.setAttribute("aria-expanded", "true");
+    positionReadMenu();
+    option.focus();
+  }
+
+  function toggleReadMenu(event) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const badge = event.currentTarget;
+    if (openReadMenu?.badge === badge) {
+      closeReadMenu({ restoreFocus: true });
+      return;
+    }
+    showReadMenu(badge);
+  }
+
+  function handleOutsideMenuPointer(event) {
+    if (!openReadMenu) {
+      return;
+    }
+    if (openReadMenu.menu.contains(event.target) || openReadMenu.badge.contains(event.target)) {
+      return;
+    }
+    closeReadMenu();
+  }
+
+  function handleMenuKeydown(event) {
+    if (event.key === "Escape" && openReadMenu) {
+      event.preventDefault();
+      closeReadMenu({ restoreFocus: true });
+    }
+  }
+
+  function clearNextPageTimer() {
+    if (nextPageTimer !== null) {
+      clearTimeout(nextPageTimer);
+      nextPageTimer = null;
+    }
+  }
+
+  function stopPaging() {
+    clearNextPageTimer();
+    window.dispatchEvent(new CustomEvent(STOP_EVENT));
+  }
+
+  function finishExact() {
+    if (!session) {
+      return;
+    }
+    session.done = true;
+    session.capped = false;
+    session.incomplete = false;
+    stopPaging();
+    renderBadge(session.remainingCount, false);
+  }
+
+  function finishAtLimit() {
+    if (!session) {
+      return;
+    }
+    session.done = true;
+    session.capped = true;
+    session.incomplete = false;
+    session.cappedDisplayCount = UNREAD_LIMIT;
+    stopPaging();
+    renderBadge(`${UNREAD_LIMIT}+`, false);
+  }
+
+  function finishWithLowerBound() {
+    if (!session) {
+      return;
+    }
+    session.done = true;
+    session.incomplete = true;
+    stopPaging();
+    // 没有游标或网络失败时不能把当前累计值冒充精确结果，也不退回显示容易误解的“20+”。
+    // 只有真正累计到产品阈值时才显示 100+；其他不完整结果统一用问号提示本轮无法确定。
+    renderBadge("?", false);
+  }
+
+  function requestNextPage(cursor) {
+    if (!session || session.done || session.cancelled || !isFeatureActive()) {
+      return;
+    }
+
+    if (!cursor || session.requestedCursors.has(cursor)) {
+      finishWithLowerBound();
+      return;
+    }
+
+    session.requestedCursors.add(cursor);
+    renderBadge("…", true);
+    clearNextPageTimer();
+    nextPageTimer = window.setTimeout(() => {
+      nextPageTimer = null;
+      if (!session || session.done || session.cancelled || !isFeatureActive()) {
+        return;
+      }
+      window.dispatchEvent(new CustomEvent(NEXT_EVENT, {
+        detail: {
+          cursor,
+          remaining: Math.max(
+            1,
+            UNREAD_LIMIT - Math.min(session.remainingCount, UNREAD_LIMIT)
+          )
+        }
+      }));
+    }, NEXT_PAGE_DELAY);
+  }
+
+  function writeReadState(callback) {
+    const boundedReadIds = Array.from(readPostIds).slice(-MAX_STORED_READ_IDS);
+    readPostIds = new Set(boundedReadIds);
+    chrome.storage.local.set({
+      [READ_STATE_KEY]: {
+        lastReadId,
+        readPostIds: boundedReadIds
+      }
+    }, callback);
+  }
+
+  function scheduleReadStateWrite() {
+    window.clearTimeout(persistReadStateTimer);
+    persistReadStateTimer = window.setTimeout(() => {
+      persistReadStateTimer = null;
+      writeReadState();
+    }, 120);
+  }
+
+  function saveLastReadId(id, callback) {
+    lastReadId = normalizeId(id);
+    // “全部已读”会把边界直接推进到当前顶部，之前的逐条例外已包含在新边界中，应同步清空。
+    readPostIds = new Set();
+    window.clearTimeout(persistReadStateTimer);
+    persistReadStateTimer = null;
+    writeReadState(callback);
+  }
+
+  function saveInitialReadBoundary(id) {
+    // 首次使用需要保留用户在边界计算期间已经滑过的逐条已读 ID，不能像“全部已读”一样清空列表。
+    lastReadId = normalizeId(id);
+    window.clearTimeout(persistReadStateTimer);
+    persistReadStateTimer = null;
+    writeReadState();
+  }
+
+  function startSession(page) {
+    clearNextPageTimer();
+    window.dispatchEvent(new CustomEvent(STOP_EVENT));
+
+    const firstId = page.entryIds[0] || null;
+    session = {
+      markerId: lastReadId,
+      newestId: firstId,
+      remainingCount: 0,
+      seenIds: new Set(),
+      requestedCursors: new Set(),
+      done: false,
+      cancelled: false,
+      capped: false,
+      cappedDisplayCount: null,
+      incomplete: false,
+      isFirstRun: !lastReadId
+    };
+
+    if (!firstId) {
+      renderBadge("…", true);
+      return;
+    }
+
+    processPage(page);
+  }
+
+  function processPage(page) {
+    if (!session || session.done || session.cancelled || !isFeatureActive()) {
+      return;
+    }
+
+    let markerFound = false;
+    for (const id of page.entryIds) {
+      if (session.markerId && id === session.markerId) {
+        markerFound = true;
+        break;
+      }
+
+      if (session.isFirstRun && session.seenIds.size >= UNREAD_LIMIT) {
+        // Intent：首次启用没有历史边界。把第 101 条作为已读边界，可让前 100 条形成真实、可持久化的
+        // 初始未读区间；后续刷新仍能找到同一边界，而不是每次重新显示 0 或重新选择 100 条。
+        session.markerId = id;
+        markerFound = true;
+        saveInitialReadBoundary(id);
+        break;
+      }
+
+      if (!session.seenIds.has(id)) {
+        session.seenIds.add(id);
+        if (!readPostIds.has(id)) {
+          session.remainingCount += 1;
+        }
+      }
+    }
+
+    // Intent：严格遵守“实际进入可视区域才算已读”。页面文章可能先渲染、分页响应稍后才被解析，
+    // 因此只补记这些确实被 IntersectionObserver 或视口扫描观察到的 ID；绝不根据时间轴位置
+    // 推断并批量标记位于其之前、但没有真正出现在视口中的条目。
+    page.entryIds.forEach((id) => {
+      if (visiblePostIds.has(id)) {
+        markPostRead(id);
+      }
+    });
+
+    // Intent：找到上次已读边界是最高优先级终止条件。
+    // 必须先扫描完整个已返回页面，再判断 100 条上限；因此即使边界位于同一页的第 100 条之后，
+    // 仍会显示精确值，并且绝不会为了固定页数继续请求下一页。
+    if (markerFound) {
+      finishExact();
+      return;
+    }
+
+    if (!session.isFirstRun && session.remainingCount >= UNREAD_LIMIT) {
+      finishAtLimit();
+      return;
+    }
+
+    if (!page.bottomCursor) {
+      finishWithLowerBound();
+      return;
+    }
+
+    requestNextPage(page.bottomCursor);
+  }
+
+  function extractArticlePostId(article) {
+    if (!(article instanceof Element)) {
+      return null;
+    }
+
+    // X 的主推文时间链接位于第一个 User-Name 区域。引用推文也可能包含 /status/ 链接，
+    // 所以不能简单取 article 内最后一个或任意 permalink，否则会扣减错误的卡片。
+    const userName = article.querySelector('[data-testid="User-Name"]');
+    const timestampLink = Array.from(userName?.querySelectorAll('a[href*="/status/"]') || [])
+      .find((link) => link.querySelector("time"));
+    const fallbackLink = article.querySelector('a[href*="/status/"] time')?.closest("a");
+    const href = timestampLink?.getAttribute("href") || fallbackLink?.getAttribute("href") || "";
+    return normalizeId(href.match(/\/status\/(\d+)/)?.[1]);
+  }
+
+  function renderReadingProgress() {
+    if (!session?.done || session.incomplete) {
+      return;
+    }
+
+    if (session.capped) {
+      renderBadge(`${Math.max(0, session.cappedDisplayCount)}+`, false);
+      return;
+    }
+    renderBadge(Math.max(0, session.remainingCount), false);
+  }
+
+  function markPostRead(id) {
+    if (!session || session.cancelled || !session.seenIds.has(id) || readPostIds.has(id)) {
+      return;
+    }
+
+    // Intent：逐条记录页面真正展示的主推文 ID。转推 ID 已在 timeline-bridge.js 中映射为
+    // 页面 permalink 使用的原推文 ID，因此这里不再需要任何“按最深位置补齐”的间接修正。
+    readPostIds.add(id);
+    session.remainingCount = Math.max(0, session.remainingCount - 1);
+    if (session.capped && Number.isFinite(session.cappedDisplayCount)) {
+      session.cappedDisplayCount = Math.max(0, session.cappedDisplayCount - 1);
+    }
+    scheduleReadStateWrite();
+    renderReadingProgress();
+  }
+
+  function handleTweetVisibility(entries) {
+    if (!isFeatureActive() || document.visibilityState !== "visible") {
+      return;
+    }
+
+    entries.forEach((entry) => {
+      // 产品语义是“出现过即已读”：不要求停留时间，也不要求达到固定可见比例。
+      // IntersectionObserver 的 isIntersecting 能覆盖快速滚动时只露出一部分的推文。
+      if (!entry.isIntersecting || entry.intersectionRect.width <= 0 || entry.intersectionRect.height <= 0) {
+        return;
+      }
+
+      const id = extractArticlePostId(entry.target);
+      if (!id) {
+        return;
+      }
+      visiblePostIds.add(id);
+      markPostRead(id);
+    });
+  }
+
+  function observeTweetArticles(root = document) {
+    if (!tweetVisibilityObserver) {
+      return;
+    }
+
+    if (root instanceof Element && root.matches('article[data-testid="tweet"]')) {
+      tweetVisibilityObserver.observe(root);
+    }
+    root.querySelectorAll?.('article[data-testid="tweet"]').forEach((article) => {
+      tweetVisibilityObserver.observe(article);
+    });
+  }
+
+  function normalizePageDetail(detail) {
+    if (!detail || !Array.isArray(detail.entryIds)) {
+      return null;
+    }
+
+    const entryIds = detail.entryIds
+      .map(normalizeId)
+      .filter((id, index, allIds) => id && allIds.indexOf(id) === index)
+      .slice(0, 500);
+    return {
+      pageId: Number.isFinite(Number(detail.pageId)) ? Number(detail.pageId) : null,
+      entryIds,
+      bottomCursor: typeof detail.bottomCursor === "string" ? detail.bottomCursor : null,
+      requestCursor: typeof detail.requestCursor === "string" ? detail.requestCursor : null,
+      isInitial: Boolean(detail.isInitial)
+    };
+  }
+
+  function handleTimelinePage(event) {
+    const page = normalizePageDetail(event.detail);
+    if (!page) {
+      return;
+    }
+
+    if (!settingsReady || !readStateReady) {
+      if (page.isInitial) {
+        pendingInitialPage = page;
+      }
+      return;
+    }
+
+    if (!isFeatureActive()) {
+      return;
+    }
+
+    if (page.isInitial) {
+      if (page.pageId !== null && page.pageId === lastInitialPageId && session) {
+        return;
+      }
+      lastInitialPageId = page.pageId;
+      startSession(page);
+      return;
+    }
+
+    processPage(page);
+  }
+
+  function handleTimelineError() {
+    if (session && !session.done && !session.cancelled) {
+      finishWithLowerBound();
+    }
+  }
+
+  function handleMarkAllRead(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeReadMenu();
+
+    if (!session?.newestId) {
+      return;
+    }
+
+    const readId = session.newestId;
+    session.cancelled = true;
+    session.done = true;
+    stopPaging();
+    saveLastReadId(readId, () => {
+      renderBadge(0, false);
+    });
+  }
+
+  function refreshFeature() {
+    // Intent：MAIN world 的请求桥接无法直接读取 chrome.storage。
+    // 由隔离环境在设置变化时明确启停，确保未读功能关闭后不再解析或克隆 X 的时间轴响应。
+    window.dispatchEvent(new CustomEvent(
+      isCaptureEnabled() ? ENABLE_EVENT : DISABLE_EVENT
+    ));
+
+    if (!isFeatureActive()) {
+      if (session) {
+        session.cancelled = true;
+      }
+      session = null;
+      stopPaging();
+      removeUnreadBadge();
+      return;
+    }
+
+    getBadge();
+    markCurrentlyVisibleArticles();
+    if (pendingInitialPage) {
+      const page = pendingInitialPage;
+      pendingInitialPage = null;
+      if (page.pageId !== null) {
+        lastInitialPageId = page.pageId;
+      }
+      startSession(page);
+      return;
+    }
+
+    // Bridge 可能比 storage 更早看到 X 的首个响应；START 会让它重放最近的初始页。
+    window.dispatchEvent(new CustomEvent(START_EVENT));
+  }
+
+  function handleStorageChange(changes, areaName) {
+    if (areaName === "sync" && changes[settingsModel.STORAGE_KEY]) {
+      settings = settingsModel.normalizeSettings(changes[settingsModel.STORAGE_KEY].newValue);
+      refreshFeature();
+      return;
+    }
+
+    if (areaName === "local" && changes[READ_STATE_KEY]) {
+      const nextState = changes[READ_STATE_KEY].newValue;
+      lastReadId = normalizeId(nextState?.lastReadId);
+      readPostIds = normalizeReadIds(nextState?.readPostIds);
+    }
+  }
+
+  function markCurrentlyVisibleArticles() {
+    if (!isFeatureActive() || document.visibilityState !== "visible") {
+      return;
+    }
+
+    document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+      const rect = article.getBoundingClientRect();
+      if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
+        return;
+      }
+      const id = extractArticlePostId(article);
+      if (id) {
+        visiblePostIds.add(id);
+        markPostRead(id);
+      }
+    });
+  }
+
+  function scheduleVisibleArticleScan() {
+    if (visibleScanFrame !== null) {
+      return;
+    }
+    visibleScanFrame = window.requestAnimationFrame(() => {
+      visibleScanFrame = null;
+      markCurrentlyVisibleArticles();
+    });
+  }
+
+  function startObserver() {
+    if (observer || !document.documentElement) {
+      return;
+    }
+
+    tweetVisibilityObserver = new IntersectionObserver(handleTweetVisibility, { threshold: 0 });
+    observeTweetArticles();
+
+    observer = new MutationObserver((records) => {
+      const externalRecords = records.filter((record) => {
+        const targetElement = record.target instanceof Element
+          ? record.target
+          : record.target.parentElement;
+        return !targetElement?.closest(`.${BADGE_CLASS}, .${MENU_CLASS}`);
+      });
+
+      // Intent：未读数字、loading 状态和操作菜单都是插件自己管理的节点。
+      // 它们的变化不可能新增 X 推文，也不应再次触发全页扫描；完全忽略可以从根源切断观察器反馈。
+      if (externalRecords.length === 0) {
+        return;
+      }
+
+      externalRecords.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node instanceof Element) {
+            observeTweetArticles(node);
+          }
+        });
+      });
+
+      if (location.pathname !== lastKnownPathname) {
+        // Intent：X 的站内导航通过 history API 完成，通常不会触发 popstate。
+        // 借助页面本来就会发生的 DOM 重建检测路径变化，离开主页时立即终止分页，返回时重放初始页。
+        lastKnownPathname = location.pathname;
+        refreshFeature();
+        return;
+      }
+
+      if (isFeatureActive()) {
+        getBadge();
+        // X 会复用仍在视口内的 article 节点并替换其内容；此时 IntersectionObserver 不一定重新触发。
+        // 在 DOM 变更批次的下一帧补扫当前视口，确保快速滚动和节点复用都不会漏记。
+        scheduleVisibleArticleScan();
+      } else {
+        removeUnreadBadge();
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function handleUnreadViewportChange() {
+    closeReadMenu();
+    scheduleBadgePosition();
+  }
+
+  function initialize() {
+    if (!document.documentElement) {
+      document.addEventListener("readystatechange", initialize, { once: true });
+      return;
+    }
+
+    getOrCreateStyleElement();
+    startObserver();
+    document.addEventListener("pointerdown", handleOutsideMenuPointer, true);
+    document.addEventListener("keydown", handleMenuKeydown);
+    window.addEventListener("scroll", handleUnreadViewportChange, { capture: true, passive: true });
+    window.addEventListener("resize", handleUnreadViewportChange, { passive: true });
+    chrome.storage.onChanged.addListener(handleStorageChange);
+
+    chrome.storage.sync.get(
+      { [settingsModel.STORAGE_KEY]: settingsModel.DEFAULT_SETTINGS },
+      (result) => {
+        settings = settingsModel.normalizeSettings(result[settingsModel.STORAGE_KEY]);
+        settingsReady = true;
+        refreshFeature();
+      }
+    );
+    chrome.storage.local.get({ [READ_STATE_KEY]: null }, (result) => {
+      lastReadId = normalizeId(result[READ_STATE_KEY]?.lastReadId);
+      readPostIds = normalizeReadIds(result[READ_STATE_KEY]?.readPostIds);
+      readStateReady = true;
+      refreshFeature();
+      markCurrentlyVisibleArticles();
+    });
+  }
+
+  window.addEventListener(PAGE_EVENT, handleTimelinePage);
+  window.addEventListener(ERROR_EVENT, handleTimelineError);
+  window.addEventListener("popstate", () => {
+    lastKnownPathname = location.pathname;
+    refreshFeature();
+  });
+  document.addEventListener("visibilitychange", markCurrentlyVisibleArticles);
+  initialize();
+})();

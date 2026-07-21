@@ -148,6 +148,8 @@
     hideTimelineComposer: true,
     // 管理时间线属于可选操作入口；新增设置默认保持显示，由用户主动关闭后再隐藏。
     hideTimelineManageButton: false,
+    // 未读计数会额外读取 Following 分页，因此默认关闭，由用户明确开启后才启动。
+    showUnreadCount: false,
     // Intent：默认仅保留高频的互动与个人入口，让首次安装和“Restore defaults”都得到用户确认过的精简导航。
     hiddenNavItems: Object.freeze([
       "explore",
@@ -218,6 +220,9 @@
       hideTimelineManageButton: typeof candidate.hideTimelineManageButton === "boolean"
         ? candidate.hideTimelineManageButton
         : DEFAULT_SETTINGS.hideTimelineManageButton,
+      showUnreadCount: typeof candidate.showUnreadCount === "boolean"
+        ? candidate.showUnreadCount
+        : DEFAULT_SETTINGS.showUnreadCount,
       hiddenNavItems,
       hiddenRightItems,
       hiddenPostItems

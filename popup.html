@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Better X</title>
+    <title>Better X - Control Panel for Twitter</title>
     <link rel="stylesheet" href="styles/popup.css">
   </head>
   <body>
@@ -63,6 +63,16 @@
           </span>
           <span class="switch">
             <input id="hide-timeline-manage-button" type="checkbox" data-setting="hideTimelineManageButton" aria-label="Show the Manage timelines button">
+            <span class="switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <label class="setting setting--featured" for="show-unread-count">
+          <span class="setting__copy">
+            <span class="setting__name">Unread count</span>
+          </span>
+          <span class="switch">
+            <input id="show-unread-count" type="checkbox" data-setting="showUnreadCount" aria-label="Show the unread post count">
             <span class="switch__track" aria-hidden="true"></span>
           </span>
         </label>

@@ -9,6 +9,7 @@
   const hideForYouInput = document.getElementById("hide-for-you");
   const hideTimelineComposerInput = document.getElementById("hide-timeline-composer");
   const hideTimelineManageButtonInput = document.getElementById("hide-timeline-manage-button");
+  const showUnreadCountInput = document.getElementById("show-unread-count");
   const restoreButton = document.getElementById("restore-defaults");
   const saveStatus = document.getElementById("save-status");
   const hasExtensionStorage = Boolean(globalThis.chrome?.storage?.sync);
@@ -73,6 +74,7 @@
     hideForYouInput.checked = !currentSettings.hideForYouTimeline;
     hideTimelineComposerInput.checked = !currentSettings.hideTimelineComposer;
     hideTimelineManageButtonInput.checked = !currentSettings.hideTimelineManageButton;
+    showUnreadCountInput.checked = currentSettings.showUnreadCount;
     navigationContainer.querySelectorAll("input[data-nav-id]").forEach((input) => {
       input.checked = !hiddenNavIds.has(input.dataset.navId);
     });
@@ -169,6 +171,15 @@
       currentSettings = {
         ...currentSettings,
         hideTimelineManageButton: !input.checked
+      };
+      saveSettings();
+      return;
+    }
+
+    if (input === showUnreadCountInput) {
+      currentSettings = {
+        ...currentSettings,
+        showUnreadCount: input.checked
       };
       saveSettings();
       return;
