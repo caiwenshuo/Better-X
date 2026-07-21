@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "Better X",
+  "version": "0.5.3",
+  "description": "Hide distracting navigation items and the algorithmic For You timeline on X.",
+  "icons": {
+    "16": "images/icon-16.png",
+    "32": "images/icon-32.png",
+    "48": "images/icon-48.png",
+    "128": "images/icon-128.png"
+  },
+  "action": {
+    "default_title": "Better X",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "images/icon-16.png",
+      "32": "images/icon-32.png"
+    }
+  },
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "css": [
+        "styles/content.css"
+      ],
+      "js": [
+        "scripts/settings.js",
+        "scripts/content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

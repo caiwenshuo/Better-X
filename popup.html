@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Better X</title>
+    <link rel="stylesheet" href="styles/popup.css">
+  </head>
+  <body>
+    <header class="hero">
+      <img class="hero__icon" src="images/icon-48.png" width="48" height="48" alt="">
+      <div>
+        <h1>Better X</h1>
+        <p>让时间轴更专注</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel panel--master" aria-label="插件总开关">
+        <label class="setting setting--featured setting--master" for="extension-enabled">
+          <span class="setting__copy">
+            <span class="setting__name">启用 Better X</span>
+            <span class="setting__description">一键开启或暂停所有页面调整</span>
+          </span>
+          <span class="switch">
+            <input id="extension-enabled" type="checkbox" data-setting="enabled">
+            <span class="switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+      </section>
+
+      <section class="panel" data-dependent-panel aria-labelledby="timeline-heading">
+        <div class="section-title">
+          <span class="section-title__icon" aria-hidden="true">⌁</span>
+          <div>
+            <h2 id="timeline-heading">主页时间轴</h2>
+            <p>减少算法推荐内容</p>
+          </div>
+        </div>
+
+        <label class="setting setting--featured" for="hide-for-you">
+          <span class="setting__copy">
+            <span class="setting__name">隐藏“为你推荐”</span>
+            <span class="setting__description">打开主页时保留“正在关注”时间轴</span>
+          </span>
+          <span class="switch">
+            <input id="hide-for-you" type="checkbox" data-setting="hideForYouTimeline">
+            <span class="switch__track" aria-hidden="true"></span>
+          </span>
+        </label>
+      </section>
+
+      <section class="panel" data-dependent-panel aria-labelledby="right-side-heading">
+        <div class="section-title">
+          <span class="section-title__icon" aria-hidden="true">◫</span>
+          <div>
+            <h2 id="right-side-heading">右侧区域</h2>
+            <p>隐藏搜索、趋势、推荐和悬浮入口</p>
+          </div>
+        </div>
+
+        <div id="right-settings" class="settings-list settings-list--compact" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" data-dependent-panel aria-labelledby="navigation-heading">
+        <div class="section-title">
+          <span class="section-title__icon" aria-hidden="true">☷</span>
+          <div>
+            <h2 id="navigation-heading">左侧导航</h2>
+            <p>标签悬停显示，也可隐藏整个入口</p>
+          </div>
+        </div>
+
+        <div id="navigation-settings" class="settings-list" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <footer>
+      <button id="restore-defaults" class="text-button" type="button">恢复默认设置</button>
+      <p id="save-status" class="save-status" role="status" aria-live="polite"></p>
+    </footer>
+
+    <script src="scripts/settings.js"></script>
+    <script src="scripts/popup.js"></script>
+  </body>
+</html>

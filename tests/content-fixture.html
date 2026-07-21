@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Better X content fixture</title>
+    <link rel="stylesheet" href="/styles/content.css">
+    <style>
+      #home-timeline-tabs {
+        display: flex;
+        width: 600px;
+      }
+
+      #home-timeline-tabs > [role="presentation"] {
+        display: flex;
+        flex: 1 0 auto;
+      }
+
+      #home-timeline-tabs [role="tab"] {
+        flex: 1 0 auto;
+        text-align: center;
+      }
+
+      header[role="banner"] nav > a > div {
+        display: flex;
+        width: max-content;
+        align-items: center;
+        padding: 12px;
+      }
+
+      #home-icon {
+        width: 1.75rem;
+        height: 1.75rem;
+      }
+
+      #fixture-account-switcher {
+        display: flex;
+        width: 259px;
+        align-items: center;
+        padding: 12px;
+      }
+
+      #fixture-account-more svg {
+        width: 1.25rem;
+        height: 1.25rem;
+      }
+    </style>
+    <script>
+      // Intent：在不安装插件、不修改真实 X 页面和用户现有插件的前提下，提供一个最小 X DOM 做内容脚本回归验证。
+      history.replaceState({}, "", "/home");
+      globalThis.__storageChangeListeners = [];
+      globalThis.chrome = {
+        storage: {
+          sync: {
+            get(defaults, callback) {
+              const fixtureSettings = {
+                ...defaults.betterXSettings,
+                hiddenRightItems: ["searchBox", "whatsHappening", "whoToFollow", "grokDrawer", "chatDrawer"]
+              };
+              globalThis.__fixtureSettings = fixtureSettings;
+              callback({
+                ...defaults,
+                betterXSettings: fixtureSettings
+              });
+            }
+          },
+          onChanged: {
+            addListener(listener) {
+              globalThis.__storageChangeListeners.push(listener);
+            }
+          }
+        }
+      };
+    </script>
+  </head>
+  <body>
+    <header role="banner">
+      <nav role="navigation">
+        <a href="/home" data-testid="AppTabBar_Home_Link">
+          <div>
+            <div id="home-icon" aria-hidden="true">⌂</div>
+            <div id="home-label">Home</div>
+          </div>
+        </a>
+        <a id="explore" href="/explore" data-testid="AppTabBar_Explore_Link">
+          <div>
+            <div aria-hidden="true">⌕</div>
+            <div>Explore</div>
+          </div>
+        </a>
+        <a id="notifications" href="/notifications" data-testid="AppTabBar_Notifications_Link">
+          <div>
+            <div id="notifications-icon" aria-hidden="true">♢</div>
+            <div id="notifications-label">Notifications</div>
+          </div>
+        </a>
+        <a id="creator-studio" href="/i/jf/creators/studio">
+          <div>
+            <div id="creator-studio-icon" aria-hidden="true">◇</div>
+            <div id="creator-studio-label">Creator Studio</div>
+          </div>
+        </a>
+        <a id="grok" href="/i/grok">Grok</a>
+        <a id="premium" href="/i/premium" data-testid="premium-hub-tab">Premium</a>
+        <button id="more-button" type="button" data-testid="AppTabBar_More_Menu">
+          <div>
+            <div id="more-icon" aria-hidden="true">•••</div>
+            <div id="more-label">More</div>
+          </div>
+        </button>
+      </nav>
+      <a id="compose-button" href="/compose/post" data-testid="SideNav_NewTweet_Button" style="display: flex; width: 240px; height: 52px;">Post</a>
+      <button id="fixture-account-switcher" type="button" data-testid="SideNav_AccountSwitcher_Button">
+        <div id="fixture-account-avatar">Avatar</div>
+        <div id="fixture-account-copy">Mason @masoncaiws</div>
+        <div id="fixture-account-more" aria-label="More">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="5" cy="12" r="2"></circle>
+            <circle cx="12" cy="12" r="2"></circle>
+            <circle cx="19" cy="12" r="2"></circle>
+          </svg>
+        </div>
+      </button>
+    </header>
+    <main>
+      <div id="home-timeline-tabs" role="tablist">
+        <div role="presentation">
+          <div id="for-you" role="tab" aria-selected="true">For you</div>
+        </div>
+        <div role="presentation">
+          <div id="following" role="tab" aria-selected="false">Following</div>
+        </div>
+      </div>
+    </main>
+    <div data-testid="sidebarColumn">
+      <div id="right-search-container" style="position: fixed; width: 350px; height: 53px;">
+        <form role="search" aria-label="Search">
+          <input data-testid="SearchBox_Search_Input" type="search">
+        </form>
+      </div>
+      <div id="right-search-placeholder" style="width: 350px; height: 53px;"></div>
+      <div id="whats-happening-card" style="border: 1px solid #ddd; border-radius: 16px;">
+        <section id="whats-happening" role="region">
+          <h2>What's happening</h2>
+          <div data-testid="trend">A trend</div>
+        </section>
+      </div>
+      <div id="who-to-follow-card" style="border: 1px solid #ddd; border-radius: 16px;">
+        <div>
+          <aside id="who-to-follow" role="complementary" aria-label="Who to follow">
+            <div data-testid="UserCell">A suggested account</div>
+          </aside>
+        </div>
+      </div>
+      <div id="search-separator" style="height: 24px; border-top: 1px solid #ddd;">
+        <div class="loading-skeleton"></div>
+      </div>
+      <div id="right-footer-container">
+        <nav aria-label="Footer">
+          <a href="https://x.com/tos">Terms</a>
+          <a href="https://x.com/privacy">Privacy</a>
+        </nav>
+      </div>
+    </div>
+    <div id="grok-drawer" data-testid="GrokDrawer">Grok</div>
+    <div id="chat-drawer" data-testid="chat-drawer-root">Chat</div>
+    <button id="fixture-disable-extension" type="button">Disable extension</button>
+    <button id="fixture-enable-extension" type="button">Enable extension</button>
+    <script>
+      document.getElementById("following").addEventListener("click", () => {
+        document.getElementById("for-you").setAttribute("aria-selected", "false");
+        document.getElementById("following").setAttribute("aria-selected", "true");
+      });
+
+      function emitEnabledSetting(enabled) {
+        globalThis.__fixtureSettings = {
+          ...globalThis.__fixtureSettings,
+          enabled
+        };
+        globalThis.__storageChangeListeners.forEach((listener) => {
+          listener({
+            betterXSettings: {
+              newValue: globalThis.__fixtureSettings
+            }
+          }, "sync");
+        });
+      }
+
+      document.getElementById("fixture-disable-extension").addEventListener("click", () => {
+        emitEnabledSetting(false);
+      });
+      document.getElementById("fixture-enable-extension").addEventListener("click", () => {
+        emitEnabledSetting(true);
+      });
+    </script>
+    <script src="/scripts/settings.js"></script>
+    <script src="/scripts/content.js"></script>
+  </body>
+</html>

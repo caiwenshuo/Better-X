@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Better X bootstrap fixture</title>
+    <link rel="stylesheet" href="/styles/content.css">
+  </head>
+  <body>
+    <!-- Intent：不加载内容脚本，只验证 manifest 静态 CSS 能在设置与目标选择器尚未处理时压住首帧骨架。 -->
+    <div data-testid="sidebarColumn">
+      <div id="sidebar-loading">Loading sidebar</div>
+    </div>
+    <div id="grok-loading" data-testid="GrokDrawer">Loading Grok</div>
+    <div id="chat-loading" data-testid="chat-drawer-root">Loading chat</div>
+  </body>
+</html>

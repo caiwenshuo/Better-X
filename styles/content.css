@@ -1,0 +1,22 @@
+/*
+ * Intent：这份样式通过 manifest 在 document_start 之前注入，比内容脚本动态创建 <style> 更早生效。
+ * 在同步设置读取完成、脚本为右栏打上最终状态 class 之前，先阻止 X 绘制右栏骨架与悬浮 loading 按钮。
+ */
+html:not(.better-x-settings-ready) [data-testid="sidebarColumn"],
+html.better-x-enabled:not(.better-x-sidebar-ready) [data-testid="sidebarColumn"],
+html:not(.better-x-settings-ready) [data-testid="GrokDrawer"],
+html:not(.better-x-settings-ready) [data-testid="chat-drawer-root"],
+html:not(.better-x-settings-ready) [data-testid="DMDrawer"] {
+  visibility: hidden !important;
+}
+
+/*
+ * 当搜索、趋势和推荐关注三项都选择隐藏时，右栏已没有需要保留的产品内容。
+ * 直接隐藏整个 sidebarColumn，确保 X 后续异步插入的任何 loading 骨架也永远不会进入绘制流程。
+ */
+html.better-x-hide-sidebar [data-testid="sidebarColumn"],
+html.better-x-hide-grok-drawer [data-testid="GrokDrawer"],
+html.better-x-hide-chat-drawer [data-testid="chat-drawer-root"],
+html.better-x-hide-chat-drawer [data-testid="DMDrawer"] {
+  display: none !important;
+}
