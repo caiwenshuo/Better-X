@@ -59,6 +59,9 @@
 
   function buildNavigationCss() {
     const hiddenIds = new Set(settings.hiddenNavItems);
+    // Intent：X 会随可用高度（包括浏览器缩放）把入口在主侧栏和 More 之间移动。
+    // 持续挂载 CSS，而不根据初始化时是否存在入口决定是否隐藏，确保之后插入的入口也立即受控。
+    // 选择器仅作用于主导航的直接子项，保留 More 菜单中的访问路径，也避免误隐藏正文中的同名链接。
     const selectors = settingsModel.NAV_ITEMS
       .filter((item) => hiddenIds.has(item.id))
       .flatMap((item) => item.selectors)

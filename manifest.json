@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Better X - Control Panel for Twitter",
-  "version": "0.18.18",
+  "version": "0.18.19",
   "description": "Hide distracting navigation items and the algorithmic For You timeline on X.",
   "icons": {
     "16": "images/icon-16.png",

@@ -26,9 +26,16 @@
     },
     {
       id: "messages",
-      label: "Messages",
+      // Intent：X 已将私信入口改名为 Chat；保留 messages ID，避免升级时丢失用户已有的隐藏设置。
+      label: "Chat / Messages",
       description: "Chats and direct messages",
       selectors: ['[data-testid="AppTabBar_DirectMessage_Link"]', 'a[href="/i/chat"]', 'a[href="/messages"]']
+    },
+    {
+      id: "calls",
+      label: "Calls",
+      description: "Audio and video calls",
+      selectors: ['[data-testid="AppTabBar_Calls_Link"]', 'a[href="/i/calls"]']
     },
     {
       id: "grok",
@@ -43,10 +50,22 @@
       selectors: ['[data-testid="premium-hub-tab"]', 'a[href^="/i/premium"]']
     },
     {
+      id: "money",
+      label: "Money",
+      description: "X Money entry point",
+      selectors: ['a[href="/i/money"]']
+    },
+    {
       id: "bookmarks",
       label: "Bookmarks",
       description: "Saved posts",
       selectors: ['a[href="/i/bookmarks"]']
+    },
+    {
+      id: "history",
+      label: "History",
+      description: "Previously viewed posts",
+      selectors: ['a[href="/i/history"]']
     },
     {
       id: "communities",
@@ -59,6 +78,12 @@
       label: "Lists",
       description: "Custom account lists",
       selectors: ['[data-testid="AppTabBar_Lists_Link"]', 'a[href$="/lists"]', 'a[href="/i/lists"]']
+    },
+    {
+      id: "creatorStudio",
+      label: "Creator Studio",
+      description: "Creator tools and monetization",
+      selectors: ['a[href="/i/jf/creators/studio"]']
     },
     {
       id: "articles",
@@ -151,6 +176,7 @@
     // 未读计数会额外读取 Following 分页，因此默认关闭，由用户明确开启后才启动。
     showUnreadCount: false,
     // Intent：默认仅保留高频的互动与个人入口，让首次安装和“Restore defaults”都得到用户确认过的精简导航。
+    // 新增的 Calls、Money、History、Creator Studio 默认显示，由用户按需关闭；升级时也保留已有导航选择。
     hiddenNavItems: Object.freeze([
       "explore",
       "connect",

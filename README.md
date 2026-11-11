@@ -2,7 +2,7 @@
 
 一个轻量的 Chrome Manifest V3 插件，用来减少 X 网页版中的干扰内容。
 
-## v0.18.18 功能
+## v0.18.19 功能
 
 - 提供插件总开关，可一键暂停或恢复所有页面调整，同时保留各项子设置。
 - 隐藏主页的“为你推荐”时间轴，并在需要时自动切换到“正在关注”。
@@ -17,7 +17,8 @@
 - 未读计数会把转推 API 的内部包装 ID 映射为页面实际显示的原推文 ID；仅当对应推文真正进入可视区域时才逐条扣减，不再根据用户到达的最深位置推断其他条目已经读过。
 - 未读计数会排除 X 时间轴响应中的 `promoted-tweet` 广告；即使广告被浏览器去广告插件在渲染前移除，也不会留下无法归零的未读数量。
 - 主页时间轴吸顶栏会在向下滚动时收起，在向上滚动或回到页面顶部时重新显示。
-- 独立隐藏左侧导航中的探索、关注推荐、通知、私信、Grok、Premium、书签、社群、列表、文章、招聘、个人资料和更多入口。
+- 独立隐藏左侧导航中的探索、关注推荐、通知、聊天/私信、呼叫（Calls）、Grok、Premium、Money、书签、历史（History）、社群、列表、创作者工作室（Creator Studio）、文章、招聘、个人资料和更多入口。
+- Calls、Money、History、Creator Studio 均提供独立开关；即使 X 因浏览器缩放或窗口高度变化将入口从 More 移回主侧栏，隐藏设置仍会立即生效。这些开关仅控制主侧栏，保留 More 菜单中的访问路径。
 - 左侧栏默认仅显示导航图标并隐藏发帖按钮；鼠标进入左栏或键盘焦点位于其中时，统一显示所有文字标签和发帖按钮。
 - 左下角账号区域仅保留账号菜单的省略号按钮，并与左侧导航图标居中对齐。
 - 插件弹窗中的左侧导航选项全部平铺展示，统一随整个弹窗滚动，不再出现卡片内部滚动条。
@@ -33,7 +34,7 @@
 - 设置修改后会立即应用到已经打开的 X 页面，无需刷新。
 - 设置弹窗中的内容开关统一为“开启表示显示、关闭表示隐藏”，并使用内容名称作为文案，不再混用“隐藏某项”的反向表达。
 
-默认隐藏“为你推荐”、主页发帖区域、右侧区域的全部五项，以及推文卡片中的账号 ID、认证标志、affiliation 标志和 Ask Grok 按钮；Manage timelines 与 Share 按钮默认显示，Unread count 默认关闭。左侧导航默认隐藏 Explore、Follow suggestions、Grok、Premium、Communities、Articles 和 Jobs，保留 Notifications、Messages、Bookmarks、Lists、Profile 与 More。首次安装和点击 “Restore defaults” 都会使用这套配置。
+默认隐藏“为你推荐”、主页发帖区域、右侧区域的全部五项，以及推文卡片中的账号 ID、认证标志、affiliation 标志和 Ask Grok 按钮；Manage timelines 与 Share 按钮默认显示，Unread count 默认关闭。左侧导航默认隐藏 Explore、Follow suggestions、Grok、Premium、Communities、Articles 和 Jobs，保留 Notifications、Chat / Messages、Calls、Money、Bookmarks、History、Lists、Creator Studio、Profile 与 More。新增导航开关默认显示，升级时保留用户已有的导航选择。首次安装和点击 “Restore defaults” 都会使用这套配置。
 
 ## 本地安装
 
@@ -70,4 +71,4 @@ images/                  插件图标
 ./scripts/package.sh
 ```
 
-压缩包会输出到 `dist/better-x-v0.18.18.zip`。
+压缩包会输出到 `dist/better-x-v0.18.19.zip`。
