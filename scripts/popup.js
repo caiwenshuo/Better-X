@@ -7,6 +7,8 @@
   const postContainer = document.getElementById("post-settings");
   const enabledInput = document.getElementById("extension-enabled");
   const hideForYouInput = document.getElementById("hide-for-you");
+  const hideCustomListTimelinesInput = document.getElementById("hide-custom-list-timelines");
+  const hideFollowingDropdownInput = document.getElementById("hide-following-dropdown");
   const hideTimelineComposerInput = document.getElementById("hide-timeline-composer");
   const hideTimelineManageButtonInput = document.getElementById("hide-timeline-manage-button");
   const showUnreadCountInput = document.getElementById("show-unread-count");
@@ -72,6 +74,8 @@
     // 内容脚本内部仍以 hide/hidden 字段表达 CSS 行为，因此这里只在 UI 边界做一次明确反转，
     // 可保证现有保存状态升级后页面布局不发生意外变化。
     hideForYouInput.checked = !currentSettings.hideForYouTimeline;
+    hideCustomListTimelinesInput.checked = !currentSettings.hideCustomListTimelines;
+    hideFollowingDropdownInput.checked = !currentSettings.hideFollowingDropdown;
     hideTimelineComposerInput.checked = !currentSettings.hideTimelineComposer;
     hideTimelineManageButtonInput.checked = !currentSettings.hideTimelineManageButton;
     showUnreadCountInput.checked = currentSettings.showUnreadCount;
@@ -153,6 +157,24 @@
       currentSettings = {
         ...currentSettings,
         hideForYouTimeline: !input.checked
+      };
+      saveSettings();
+      return;
+    }
+
+    if (input === hideCustomListTimelinesInput) {
+      currentSettings = {
+        ...currentSettings,
+        hideCustomListTimelines: !input.checked
+      };
+      saveSettings();
+      return;
+    }
+
+    if (input === hideFollowingDropdownInput) {
+      currentSettings = {
+        ...currentSettings,
+        hideFollowingDropdown: !input.checked
       };
       saveSettings();
       return;

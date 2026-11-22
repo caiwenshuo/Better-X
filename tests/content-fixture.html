@@ -10,6 +10,13 @@
         margin: 0;
       }
 
+      /* 切换滚动场景使用真实 X 的布局关系：左栏脱离文档流，主页吸顶栏从视口顶部开始。 */
+      .fixture-tab-scroll-restore header[role="banner"] {
+        position: fixed;
+        top: 0;
+        left: 720px;
+      }
+
       #timeline-sticky-header {
         position: sticky;
         top: 0;
@@ -106,6 +113,9 @@
     <script>
       // Intent：在不安装插件、不修改真实 X 页面和用户现有插件的前提下，提供一个最小 X DOM 做内容脚本回归验证。
       globalThis.__fixtureScenario = new URLSearchParams(location.search).get("scenario") || "exact";
+      globalThis.__fixtureCustomLists = new URLSearchParams(location.search).has("customLists");
+      globalThis.__fixtureRestoreTabScroll = new URLSearchParams(location.search).has("restoreTabScroll");
+      document.documentElement.classList.toggle("fixture-tab-scroll-restore", globalThis.__fixtureRestoreTabScroll);
       history.replaceState({}, "", "/home");
       globalThis.__storageChangeListeners = [];
       globalThis.__fixtureLocalStorage = {
@@ -317,7 +327,7 @@
             <nav role="navigation">
               <div id="scroll-snap-shell">
                 <div data-testid="ScrollSnap-prevButtonWrapper">
-                  <button id="timeline-previous-button" type="button" disabled>Previous</button>
+                  <button id="timeline-previous-button" type="button" disabled aria-disabled="true">Previous</button>
                 </div>
                 <div id="scroll-snap-swipe" data-testid="ScrollSnap-SwipeableList">
                   <div id="home-timeline-tabs" data-testid="ScrollSnap-List" role="tablist">
@@ -325,12 +335,14 @@
                       <div id="for-you" role="tab" aria-selected="true">For you</div>
                     </div>
                     <div role="presentation">
-                      <div id="following" role="tab" aria-selected="false">Following</div>
+                      <div id="following" role="tab" aria-selected="false" aria-haspopup="menu" aria-expanded="false" tabindex="0">
+                        <div><div>Following <svg id="following-dropdown-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m4 8 8 8 8-8" fill="none" stroke="currentColor" stroke-width="2"></path></svg></div></div>
+                      </div>
                     </div>
                   </div>
                 </div>
                 <div data-testid="ScrollSnap-nextButtonWrapper">
-                  <button id="timeline-next-button" type="button" disabled>Next</button>
+                  <button id="timeline-next-button" type="button" disabled aria-disabled="true">Next</button>
                 </div>
               </div>
             </nav>
@@ -339,6 +351,10 @@
             <button id="timeline-add-button" type="button">+</button>
           </div>
         </div>
+      </div>
+      <div id="following-dropdown-menu" role="menu" hidden style="position: absolute; background: white;">
+        <button role="menuitemradio" aria-checked="false" type="button">Popular</button>
+        <button role="menuitemradio" aria-checked="true" type="button">Recent</button>
       </div>
       <div id="timeline-composer">
         <div data-testid="UserAvatar-Container-fixture">Avatar</div>
@@ -410,9 +426,66 @@
     <button id="fixture-open-post" type="button">Open post detail</button>
     <button id="fixture-return-home" type="button">Return to timeline</button>
     <script>
-      document.getElementById("following").addEventListener("click", () => {
-        document.getElementById("for-you").setAttribute("aria-selected", "false");
-        document.getElementById("following").setAttribute("aria-selected", "true");
+      const homeTimelineTabs = document.getElementById("home-timeline-tabs");
+      // Intent：真实 X 在 hover 时会重写 Tab 的整个 className。保留这条复现路径，
+      // 避免测试只验证静态隐藏，而漏掉鼠标移入后下拉箭头重新出现的回归。
+      homeTimelineTabs.addEventListener("pointerover", (event) => {
+        const tab = event.target.closest('[role="tab"]');
+        if (tab?.id === "following") {
+          tab.className = "fixture-following-hover";
+        }
+      });
+      // Intent：按需加入不同语言的自定义列表，验证全部列表能独立隐藏且不会留下 flex 占位；
+      // 不带 customLists 参数时保持原有双 Tab 场景，继续覆盖单 Tab 居中与翻页箭头隐藏。
+      if (globalThis.__fixtureCustomLists) {
+        ["其他", "Tech"].forEach((name, index) => {
+          const presentation = document.createElement("div");
+          presentation.setAttribute("role", "presentation");
+          const tab = document.createElement("div");
+          tab.id = `custom-list-${index}`;
+          tab.setAttribute("role", "tab");
+          tab.setAttribute("aria-selected", "false");
+          tab.textContent = name;
+          presentation.append(tab);
+          homeTimelineTabs.append(presentation);
+        });
+      }
+      homeTimelineTabs.addEventListener("click", (event) => {
+        const selectedTab = event.target.closest('[role="tab"]');
+        if (!selectedTab || selectedTab.closest('[role="tablist"]') !== homeTimelineTabs) {
+          return;
+        }
+        // Intent：复现真实 X 的复用触发器：首次点击切换到 Following，再次点击才打开排序菜单。
+        // 这样可以验证隐藏箭头后菜单也被屏蔽，同时正常的时间轴切换仍然有效。
+        const following = document.getElementById("following");
+        const menu = document.getElementById("following-dropdown-menu");
+        const wasSelected = selectedTab.getAttribute("aria-selected") === "true";
+        const showMenu = selectedTab === following
+          && following.getAttribute("aria-selected") === "true"
+          && menu.hidden;
+        menu.hidden = !showMenu;
+        following.setAttribute("aria-expanded", String(showMenu));
+        homeTimelineTabs.querySelectorAll('[role="tab"]').forEach((tab) => {
+          tab.setAttribute("aria-selected", String(tab === selectedTab));
+        });
+        // Intent：真实 X 切换主页时间轴会恢复位置再回到顶部，这两个程序滚动不应触发顶部栏动画。
+        // 只在可选回归场景中模拟，且跳过内容脚本初始化时自动切到 Following 的第一次点击。
+        if (globalThis.__fixtureRestoreTabScroll && globalThis.__fixtureTabScrollReady && !wasSelected) {
+          window.scrollTo(0, 120);
+          requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, 0)));
+        }
+      });
+      homeTimelineTabs.addEventListener("keydown", (event) => {
+        if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) {
+          event.preventDefault();
+          event.target.closest('[role="tab"]')?.click();
+        }
+      });
+      document.getElementById("following-dropdown-menu").addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.currentTarget.hidden = true;
+          document.getElementById("following").setAttribute("aria-expanded", "false");
+        }
       });
 
       function emitEnabledSetting(enabled) {
@@ -478,6 +551,7 @@
     <script src="/scripts/content.js"></script>
     <script src="/scripts/unread.js"></script>
     <script>
+      globalThis.__fixtureTabScrollReady = true;
       const initialTimelineUrl = new URL("/i/api/graphql/fixture/HomeLatestTimeline", location.href);
       initialTimelineUrl.searchParams.set("variables", JSON.stringify({ count: 20 }));
       globalThis.fetch(initialTimelineUrl.href);

@@ -9,11 +9,14 @@
 
   const STYLE_ID = "better-x-styles";
   const HIDDEN_TIMELINE_CLASS = "better-x-hidden-timeline";
+  const HIDDEN_FOLLOWING_DROPDOWN_ATTRIBUTE = "data-better-x-hide-following-dropdown";
+  const HOME_TIMELINE_NAVIGATION_ATTRIBUTE = "data-better-x-home-timeline-navigation";
   const HIDDEN_COMPOSER_CLASS = "better-x-hidden-composer";
   const HIDDEN_TIMELINE_MANAGE_CLASS = "better-x-hidden-timeline-manage";
   const HIDDEN_RIGHT_CLASS = "better-x-hidden-right";
   const AUTO_HIDE_HEADER_CLASS = "better-x-auto-hide-header";
   const HIDDEN_HEADER_CLASS = "better-x-auto-hide-header-hidden";
+  const HEADER_NAVIGATION_ATTRIBUTE = "data-better-x-header-navigation";
   const CENTERED_TABS_LAYOUT_CLASS = "better-x-centered-tabs-layout";
   const CENTERED_TABS_AREA_CLASS = "better-x-centered-tabs-area";
   const CENTERED_TABS_ACTION_CLASS = "better-x-centered-tabs-action";
@@ -34,14 +37,19 @@
   const ACCOUNT_SWITCHER_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_AccountSwitcher_Button"]`;
   const SCROLL_DIRECTION_THRESHOLD = 12;
   const PAGE_TOP_THRESHOLD = 4;
+  const followingDropdownAttributes = new Map();
 
   let settings = settingsModel.normalizeSettings(settingsModel.DEFAULT_SETTINGS);
   let observer = null;
+  let timelineTabsResizeObserver = null;
+  let observedTimelineTabList = null;
   let scrollListenerStarted = false;
   let lastScrollPosition = Math.max(0, window.scrollY);
   let accumulatedScrollDistance = 0;
   let lastScrollDirection = 0;
   let shouldHideTimelineHeader = false;
+  let ignoreTimelineNavigationScroll = false;
+  let lastSelectedHomeTabIndex = -1;
   let lastKnownPathname = location.pathname;
 
   function getOrCreateStyleElement() {
@@ -105,6 +113,9 @@
       // 基础 class 始终保留，隐藏修饰 class 只控制目标状态，因此上滑恢复时也能播放平滑过渡。
       `.${AUTO_HIDE_HEADER_CLASS} {\n  transition: transform 180ms ease, opacity 120ms ease !important;\n  will-change: transform, opacity;\n}`,
       `.${AUTO_HIDE_HEADER_CLASS}.${HIDDEN_HEADER_CLASS} {\n  transform: translateY(calc(-100% - 1px)) !important;\n  opacity: 0 !important;\n  pointer-events: none !important;\n}`,
+      // Intent：切换时间轴时 X 会先恢复滚动位置再回到顶部。这属于导航，而非用户向下阅读；
+      // 切换期间直接保持顶部栏显示，避免先收起再带动画滑回，造成整个 Tab 栏上下跳动。
+      `.${AUTO_HIDE_HEADER_CLASS}[${HEADER_NAVIGATION_ATTRIBUTE}] {\n  transition: none !important;\n  transform: none !important;\n  opacity: 1 !important;\n  pointer-events: auto !important;\n}`,
       // Intent：X 默认把 Tab 与右侧“管理时间线”按钮做成两个并排 flex 区域，导致剩余单一 Tab
       // 只在扣除按钮后的空间内居中。改为重叠 grid 后，Tab 横跨整条 bar，操作按钮仍叠放在最右侧。
       `.${CENTERED_TABS_LAYOUT_CLASS} {\n  display: grid !important;\n  grid-template-columns: minmax(0, 1fr) auto !important;\n}`,
@@ -112,11 +123,20 @@
       // X 的 nav 默认按原 flex 剩余空间固化宽度；外层扩展后必须让 nav 一起填满，
       // 否则 tablist 仍会保留扣除“+”按钮后的旧宽度。
       `.${CENTERED_TABS_AREA_CLASS} > nav[role="navigation"] {\n  width: 100% !important;\n  flex: 1 1 auto !important;\n}`,
-      // Intent：隐藏“为你推荐”后只剩一个 Tab，X 的 ScrollSnap 左右翻页按钮已经没有用途，
+      // Intent：仅剩“正在关注”一个 Tab 时，X 的 ScrollSnap 左右翻页按钮已经没有用途，
       // 但其原生 hover 样式仍会显示禁用的圆形箭头。仅在单 Tab 居中布局生效时移除两个包装层，
-      // 防止用户把“上一个”误认为页面返回按钮；恢复双 Tab 时会随布局 class 一起自动还原。
+      // 防止用户把“上一个”误认为页面返回按钮；恢复多个 Tab 时会随布局 class 一起自动还原。
       `.${CENTERED_TABS_AREA_CLASS} [data-testid="ScrollSnap-prevButtonWrapper"],\n.${CENTERED_TABS_AREA_CLASS} [data-testid="ScrollSnap-nextButtonWrapper"] {\n  display: none !important;\n}`,
+      // Intent：X 在 hover 时可能错误地重新启用左箭头，因此不能只依赖 disabled。
+      // 当实际内容没有超出可视宽度时，整个导航都不需要翻页；有溢出时再尊重原生按钮边界状态。
+      `[${HOME_TIMELINE_NAVIGATION_ATTRIBUTE}="fit"] [data-testid="ScrollSnap-prevButtonWrapper"],\n[${HOME_TIMELINE_NAVIGATION_ATTRIBUTE}="fit"] [data-testid="ScrollSnap-nextButtonWrapper"] {\n  display: none !important;\n}`,
+      // 此规则独立于居中布局，并限定在已确认的主页导航内，避免影响发帖工具栏等 ScrollSnap。
+      `[${HOME_TIMELINE_NAVIGATION_ATTRIBUTE}] [data-testid="ScrollSnap-prevButtonWrapper"]:has(:disabled, [aria-disabled="true"]),\n[${HOME_TIMELINE_NAVIGATION_ATTRIBUTE}] [data-testid="ScrollSnap-nextButtonWrapper"]:has(:disabled, [aria-disabled="true"]) {\n  display: none !important;\n}`,
       `.${CENTERED_TABS_ACTION_CLASS} {\n  position: relative !important;\n  grid-column: 2 !important;\n  grid-row: 1 !important;\n  justify-self: end !important;\n  z-index: 1 !important;\n}`,
+      // Intent：X 在 hover 时会重写 Following 的 className；使用插件独立的 data 属性标记，
+      // 避免隐藏状态被覆盖后箭头重新出现。只隐藏标签内的下拉图标，保留标题文字与选中下划线。
+      `[${HIDDEN_FOLLOWING_DROPDOWN_ATTRIBUTE}] svg {\n  display: none !important;\n}`,
+      `[${HIDDEN_FOLLOWING_DROPDOWN_ATTRIBUTE}][aria-selected="true"] {\n  cursor: default !important;\n}`,
       `@media (prefers-reduced-motion: reduce) {\n  .${AUTO_HIDE_HEADER_CLASS} {\n    transition: none !important;\n  }\n}`,
       `.${HIDDEN_TIMELINE_CLASS},\n.${HIDDEN_COMPOSER_CLASS},\n.${HIDDEN_TIMELINE_MANAGE_CLASS},\n.${HIDDEN_RIGHT_CLASS} {\n  display: none !important;\n}`
     ].filter(Boolean).join("\n");
@@ -218,12 +238,13 @@
   }
 
   function removeTimelineHeaderOverrides(exceptElement = null) {
-    document.querySelectorAll(`.${AUTO_HIDE_HEADER_CLASS}, .${HIDDEN_HEADER_CLASS}`)
+    document.querySelectorAll(`.${AUTO_HIDE_HEADER_CLASS}, .${HIDDEN_HEADER_CLASS}, [${HEADER_NAVIGATION_ATTRIBUTE}]`)
       .forEach((element) => {
         if (element === exceptElement) {
           return;
         }
         element.classList.remove(AUTO_HIDE_HEADER_CLASS, HIDDEN_HEADER_CLASS);
+        element.removeAttribute(HEADER_NAVIGATION_ATTRIBUTE);
       });
   }
 
@@ -239,12 +260,26 @@
       // Intent：X 使用单页路由。离开主页再返回时应从“显示”状态重新开始，
       // 不能沿用上一次浏览主页时的隐藏状态，否则新页面可能在用户尚未滚动时就缺少吸顶栏。
       lastKnownPathname = location.pathname;
+      ignoreTimelineNavigationScroll = false;
+      lastSelectedHomeTabIndex = -1;
       resetTimelineHeaderScrollState();
     }
 
     if (!settings.enabled || location.pathname !== "/home") {
+      ignoreTimelineNavigationScroll = false;
+      lastSelectedHomeTabIndex = -1;
       removeTimelineHeaderOverrides();
       return;
+    }
+
+    const selectedIndex = findHomeTimelineTabs()
+      .findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    if (selectedIndex !== -1) {
+      // 也覆盖键盘选择、X 自身切换和隐藏当前列表后的自动切回，不只依赖鼠标点击。
+      if (lastSelectedHomeTabIndex !== -1 && selectedIndex !== lastSelectedHomeTabIndex) {
+        beginTimelineTabNavigation();
+      }
+      lastSelectedHomeTabIndex = selectedIndex;
     }
 
     const header = findHomeTimelineHeader();
@@ -254,7 +289,56 @@
     }
 
     header.classList.add(AUTO_HIDE_HEADER_CLASS);
-    header.classList.toggle(HIDDEN_HEADER_CLASS, shouldHideTimelineHeader);
+    header.toggleAttribute(HEADER_NAVIGATION_ATTRIBUTE, ignoreTimelineNavigationScroll);
+    header.classList.toggle(HIDDEN_HEADER_CLASS, shouldHideTimelineHeader && !ignoreTimelineNavigationScroll);
+  }
+
+  function beginTimelineTabNavigation() {
+    ignoreTimelineNavigationScroll = true;
+    resetTimelineHeaderScrollState();
+    const header = findHomeTimelineHeader();
+    header?.classList.add(AUTO_HIDE_HEADER_CLASS);
+    header?.classList.remove(HIDDEN_HEADER_CLASS);
+    header?.setAttribute(HEADER_NAVIGATION_ATTRIBUTE, "");
+  }
+
+  function handleTimelineTabNavigation(event) {
+    if (!settings.enabled || location.pathname !== "/home") {
+      return;
+    }
+    const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
+    if (!tab || !findHomeTimelineTabs().includes(tab)) {
+      return;
+    }
+    const navigationKey = event.type === "keydown"
+      && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key);
+    if (event.type === "keydown" && !navigationKey && !["Enter", " "].includes(event.key)) {
+      return;
+    }
+    if (navigationKey || tab.getAttribute("aria-selected") !== "true") {
+      // 在 X 的点击/焦点默认行为之前进入导航状态，防止 aria-selected 更新前的滚动先触发隐藏。
+      beginTimelineTabNavigation();
+    }
+  }
+
+  function handleTimelineUserScrollIntent(event) {
+    if (!ignoreTimelineNavigationScroll || !settings.enabled || location.pathname !== "/home") {
+      return;
+    }
+    if (event.type === "keydown") {
+      const scrollKeys = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "];
+      const control = event.target instanceof Element
+        && event.target.closest('input, textarea, select, [contenteditable="true"], [role="tab"], [role="menu"]');
+      if (event.defaultPrevented || !scrollKeys.includes(event.key) || control) {
+        return;
+      }
+    }
+    // Intent：不使用固定超时猜测 X 的恢复耗时；等到真实滚轮、触摸移动或页面滚动按键后，
+    // 才恢复向下收起/向上显示。此前所有程序滚动只更新基线，不播放顶部栏动画。
+    ignoreTimelineNavigationScroll = false;
+    // 被动滚轮事件到达时，合成线程可能已更新 scrollY；保留此前程序滚动的基线，
+    // 否则把当前值重新作为起点，会吞掉用户切换时间轴后的第一次滚动。
+    applyTimelineHeaderState();
   }
 
   function handleTimelineScroll() {
@@ -263,6 +347,11 @@
     if (!settings.enabled || location.pathname !== "/home") {
       resetTimelineHeaderScrollState();
       applyTimelineHeaderState();
+      return;
+    }
+
+    if (ignoreTimelineNavigationScroll) {
+      resetTimelineHeaderScrollState();
       return;
     }
 
@@ -305,6 +394,9 @@
   function removeTimelineOverrides() {
     document.querySelectorAll(`.${HIDDEN_TIMELINE_CLASS}`).forEach((element) => {
       element.classList.remove(HIDDEN_TIMELINE_CLASS);
+    });
+    document.querySelectorAll(`[${HOME_TIMELINE_NAVIGATION_ATTRIBUTE}]`).forEach((element) => {
+      element.removeAttribute(HOME_TIMELINE_NAVIGATION_ATTRIBUTE);
     });
   }
 
@@ -376,41 +468,167 @@
     actionArea?.classList.add(HIDDEN_TIMELINE_MANAGE_CLASS);
   }
 
-  function applyTimelineSetting() {
-    removeTimelineOverrides();
-    removeTimelineCenteringOverrides();
-    if (!settings.hideForYouTimeline) {
+  function updateTimelineScrollButtonState(tabList) {
+    const navigation = tabList?.closest('nav[role="navigation"]');
+    if (!navigation) {
       return;
     }
 
+    const viewport = tabList.closest('[data-testid="ScrollSnap-SwipeableList"]') || tabList;
+    // Intent：隐藏 For You 后，X 缓存的滚动状态仍可能认为左侧存在内容，即使 scrollLeft 为 0。
+    // 直接比较浏览器实际的内容/可视宽度，允许 1px 缩放舍入误差，防止无溢出时 hover 重新显示箭头。
+    const contentFits = viewport.clientWidth > 0 && tabList.scrollWidth <= viewport.clientWidth + 1;
+    navigation.setAttribute(HOME_TIMELINE_NAVIGATION_ATTRIBUTE, contentFits ? "fit" : "overflow");
+  }
+
+  function observeTimelineTabSize(tabList) {
+    if (observedTimelineTabList === tabList) {
+      return;
+    }
+
+    timelineTabsResizeObserver?.disconnect();
+    observedTimelineTabList = tabList;
+    if (!tabList) {
+      return;
+    }
+
+    // Intent：窗口缩放、侧栏变化和顶部布局调整可能在没有新增节点时改变可视宽度。
+    // 只观察主页标签栏及其视口，避免为尺寸变化重新扫描整页；离开主页或暂停插件时会断开。
+    timelineTabsResizeObserver ||= new ResizeObserver(() => {
+      if (settings.enabled && location.pathname === "/home" && observedTimelineTabList?.isConnected) {
+        updateTimelineScrollButtonState(observedTimelineTabList);
+      }
+    });
+    timelineTabsResizeObserver.observe(tabList);
+    const viewport = tabList.closest('[data-testid="ScrollSnap-SwipeableList"]');
+    if (viewport && viewport !== tabList) {
+      timelineTabsResizeObserver.observe(viewport);
+    }
+  }
+
+  function applyTimelineSetting() {
+    removeTimelineOverrides();
+    removeTimelineCenteringOverrides();
     const tabs = findHomeTimelineTabs();
     if (tabs.length < 2) {
+      observeTimelineTabSize(null);
+      return;
+    }
+
+    const tabList = tabs[0].closest('[role="tablist"]');
+    observeTimelineTabSize(tabList);
+    if (!settings.hideForYouTimeline && !settings.hideCustomListTimelines) {
+      updateTimelineScrollButtonState(tabList);
       return;
     }
 
     const forYouTab = tabs[0];
     const followingTab = tabs[1];
+    // Intent：主页固定的前两个 Tab 分别是 For You 与 Following，之后才是用户固定的自定义列表。
+    // 按结构区分而非匹配列表名称，既支持任意语言/名称，也让列表开关始终与 For You 开关独立。
+    const hiddenTabs = [
+      ...(settings.hideForYouTimeline ? [forYouTab] : []),
+      ...(settings.hideCustomListTimelines ? tabs.slice(2) : [])
+    ];
 
-    // 如果用户当前停留在“为你推荐”，先切换到“正在关注”，再隐藏入口。
-    // 这里依靠标签顺序与 aria-selected，不依赖中英文文案。
-    if (forYouTab.getAttribute("aria-selected") === "true") {
+    // Intent：隐藏当前选中的列表时先返回 Following，避免页面停留在没有可见选中入口的时间轴。
+    // 只检查本次要隐藏的 Tab；仅隐藏列表时，正在浏览的 For You 不会被切走。
+    if (hiddenTabs.some((tab) => tab.getAttribute("aria-selected") === "true")) {
       followingTab.click();
     }
 
     // Intent：X 为每个 tab 额外包了一层 role="presentation"，该包装层自身参与 flex 分栏。
-    // 只隐藏内层 tab 会留下左半栏占位，使“正在关注”仍停在右半区；隐藏单一 tab 的包装层后，
-    // 剩余包装层会自动占满 tablist，从而让“正在关注”在整条时间轴顶部真正居中。
-    const presentation = forYouTab.closest('[role="presentation"]');
-    const presentationTabs = presentation?.querySelectorAll('[role="tab"]') || [];
-    const hiddenTarget = presentation
-      && presentation.parentElement?.getAttribute("role") === "tablist"
-      && presentationTabs.length === 1
-      ? presentation
-      : forYouTab;
-    hiddenTarget.classList.add(HIDDEN_TIMELINE_CLASS);
+    // 必须连同只包含该 Tab 的包装层一起隐藏，才能移除所有自定义列表留下的空白分栏。
+    hiddenTabs.forEach((tab) => {
+      const presentation = tab.closest('[role="presentation"]');
+      const presentationTabs = presentation?.querySelectorAll('[role="tab"]') || [];
+      const hiddenTarget = presentation
+        && presentation.parentElement?.getAttribute("role") === "tablist"
+        && presentationTabs.length === 1
+        ? presentation
+        : tab;
+      hiddenTarget.classList.add(HIDDEN_TIMELINE_CLASS);
+    });
 
-    // 隐藏首个 Tab 后，让剩余的“正在关注”以整条顶部 bar 为基准居中，而不是以扣除“+”后的区域为基准。
-    applyFullWidthTimelineTabLayout(forYouTab.closest('[role="tablist"]'));
+    // Intent：只有剩下 Following 一个 Tab 时才居中并收起翻页箭头；仍有可见自定义列表时，
+    // 保留 X 原生横向滚动和翻页能力，避免隐藏 For You 后列表多于一屏却无法切换。
+    if (tabs.length - hiddenTabs.length === 1) {
+      applyFullWidthTimelineTabLayout(tabList);
+    }
+    updateTimelineScrollButtonState(tabList);
+  }
+
+  function removeFollowingDropdownOverrides() {
+    followingDropdownAttributes.forEach((attributes, tab) => {
+      tab.removeAttribute(HIDDEN_FOLLOWING_DROPDOWN_ATTRIBUTE);
+      attributes.forEach((value, name) => {
+        if (value === null) {
+          tab.removeAttribute(name);
+        } else {
+          tab.setAttribute(name, value);
+        }
+      });
+    });
+    followingDropdownAttributes.clear();
+  }
+
+  function applyFollowingDropdownSetting() {
+    removeFollowingDropdownOverrides();
+    if (!settings.hideFollowingDropdown) {
+      return;
+    }
+
+    const followingTab = findHomeTimelineTabs()[1];
+    if (!followingTab) {
+      return;
+    }
+
+    // Intent：设置可能从另一个弹窗/设备同步过来，此时排序菜单仍然展开。
+    // 仅在 Following 自己声明展开时，让该菜单走原生 Escape 关闭流程，避免隐藏箭头后遗留浮层。
+    const wasExpanded = followingTab.getAttribute("aria-expanded") === "true";
+    if (wasExpanded) {
+      document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true
+      }));
+    }
+
+    // Intent：X 的 Following 本身既是时间轴 Tab，也是排序菜单的触发器，并没有独立的箭头按钮。
+    // 隐藏下拉时仍保留 Tab 的角色、焦点与切换能力，只撤下菜单的 ARIA 提示；恢复显示、关闭插件或
+    // 离开主页时按原值还原，避免辅助技术仍把已经屏蔽的排序入口读作可展开菜单。
+    const attributes = new Map(["aria-haspopup", "aria-expanded"]
+      .map((name) => [name, name === "aria-expanded" && wasExpanded
+        ? "false"
+        : followingTab.getAttribute(name)]));
+    followingDropdownAttributes.set(followingTab, attributes);
+    followingTab.setAttribute(HIDDEN_FOLLOWING_DROPDOWN_ATTRIBUTE, "");
+    for (const name of attributes.keys()) {
+      followingTab.removeAttribute(name);
+    }
+  }
+
+  function handleFollowingDropdownInteraction(event) {
+    if (!settings.enabled || !settings.hideFollowingDropdown || location.pathname !== "/home") {
+      return;
+    }
+
+    const tab = event.target instanceof Element
+      ? event.target.closest('[role="tab"]')
+      : null;
+    if (!tab || tab.getAttribute("aria-selected") !== "true" || tab !== findHomeTimelineTabs()[1]) {
+      return;
+    }
+    if (event.type === "keydown" && !["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) {
+      return;
+    }
+
+    // Intent：只隐藏 SVG 仍然能通过点击标题或键盘打开排序菜单。
+    // 在 X 的事件处理之前拦截已经选中的 Following；未选中时正常放行，保证手动切换以及
+    // 隐藏 For You/自定义列表时的自动切回都能继续工作。Tab、左右方向键等焦点导航也保留。
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   function findHomeTimelineComposer() {
@@ -617,10 +835,14 @@
       styleElement.textContent = "";
       removeTimelineOverrides();
       removeTimelineCenteringOverrides();
+      observeTimelineTabSize(null);
+      removeFollowingDropdownOverrides();
       removeComposerOverrides();
       removeTimelineManageButtonOverrides();
       removeRightOverrides();
       resetTimelineHeaderScrollState();
+      ignoreTimelineNavigationScroll = false;
+      lastSelectedHomeTabIndex = -1;
       removeTimelineHeaderOverrides();
       document.documentElement.classList.remove(SIDEBAR_READY_CLASS);
       document.documentElement.classList.add(SETTINGS_READY_CLASS);
@@ -629,6 +851,7 @@
 
     styleElement.textContent = buildNavigationCss();
     applyTimelineSetting();
+    applyFollowingDropdownSetting();
     applyComposerSetting();
     applyTimelineManageButtonSetting();
     applyTimelineHeaderState();
@@ -644,6 +867,7 @@
 
     // MutationObserver 本身已经会批量处理同一轮 DOM 变化；直接执行可确保在浏览器绘制前完成隐藏，避免 loading 骨架闪现一帧。
     applyTimelineSetting();
+    applyFollowingDropdownSetting();
     applyComposerSetting();
     applyTimelineManageButtonSetting();
     applyTimelineHeaderState();
@@ -666,9 +890,17 @@
       attributeFilter: ["aria-selected"]
     });
 
+    ["pointerdown", "click", "keydown"].forEach((type) => {
+      document.addEventListener(type, handleTimelineTabNavigation, { capture: true });
+      document.addEventListener(type, handleFollowingDropdownInteraction, { capture: true });
+    });
+
     if (!scrollListenerStarted) {
       // passive 监听不会阻塞 X 的滚动主线程；处理函数只在越过方向阈值时修改 DOM class。
       window.addEventListener("scroll", handleTimelineScroll, { passive: true });
+      window.addEventListener("wheel", handleTimelineUserScrollIntent, { passive: true, capture: true });
+      window.addEventListener("touchmove", handleTimelineUserScrollIntent, { passive: true, capture: true });
+      window.addEventListener("keydown", handleTimelineUserScrollIntent);
       scrollListenerStarted = true;
     }
   }

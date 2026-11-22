@@ -170,6 +170,10 @@
   const DEFAULT_SETTINGS = Object.freeze({
     enabled: true,
     hideForYouTimeline: true,
+    // Intent：新增的列表开关默认保留主页已固定的自定义列表，升级后由用户独立决定是否隐藏。
+    hideCustomListTimelines: false,
+    // Intent：排序菜单默认可用；升级与恢复默认值时均保留“正在关注”的下拉入口。
+    hideFollowingDropdown: false,
     hideTimelineComposer: true,
     // 管理时间线属于可选操作入口；新增设置默认保持显示，由用户主动关闭后再隐藏。
     hideTimelineManageButton: false,
@@ -240,6 +244,12 @@
       hideForYouTimeline: typeof candidate.hideForYouTimeline === "boolean"
         ? candidate.hideForYouTimeline
         : DEFAULT_SETTINGS.hideForYouTimeline,
+      hideCustomListTimelines: typeof candidate.hideCustomListTimelines === "boolean"
+        ? candidate.hideCustomListTimelines
+        : DEFAULT_SETTINGS.hideCustomListTimelines,
+      hideFollowingDropdown: typeof candidate.hideFollowingDropdown === "boolean"
+        ? candidate.hideFollowingDropdown
+        : DEFAULT_SETTINGS.hideFollowingDropdown,
       hideTimelineComposer: typeof candidate.hideTimelineComposer === "boolean"
         ? candidate.hideTimelineComposer
         : DEFAULT_SETTINGS.hideTimelineComposer,
