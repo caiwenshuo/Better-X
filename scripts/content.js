@@ -31,6 +31,7 @@
   const HIDE_POST_GROK_BUTTON_CLASS = "better-x-hide-post-grok-button";
   const HIDE_POST_ID_CLASS = "better-x-hide-post-id";
   const HIDE_POST_SHARE_BUTTON_CLASS = "better-x-hide-post-share-button";
+  const NOTIFICATION_DOT_ONLY_CLASS = "better-x-notification-dot-only";
   const BANNER_SELECTOR = '[role="banner"]';
   const BANNER_NAVIGATION_SELECTOR = `${BANNER_SELECTOR} nav[role="navigation"]`;
   const COMPOSE_BUTTON_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_NewTweet_Button"]`;
@@ -80,21 +81,22 @@
       : "";
 
     const navigationLabelSelectors = ["a", "button"]
-      .map((entry) => `${BANNER_NAVIGATION_SELECTOR} > ${entry} > div > div:last-child`);
+      .map((entry) => `${BANNER_NAVIGATION_SELECTOR} > ${entry} > div > div:last-child:not(:first-child)`);
     const expandedBannerSelectors = [
       `${BANNER_SELECTOR}:hover`,
       `${BANNER_SELECTOR}:has(:focus-visible)`
     ];
     const visibleNavigationLabelSelectors = expandedBannerSelectors
       .flatMap((expandedBanner) => ["a", "button"].map((entry) => (
-        `${expandedBanner} nav[role="navigation"] > ${entry} > div > div:last-child`
+        `${expandedBanner} nav[role="navigation"] > ${entry} > div > div:last-child:not(:first-child)`
       )));
     const visibleComposeButtonSelectors = expandedBannerSelectors
       .map((expandedBanner) => `${expandedBanner} [data-testid="SideNav_NewTweet_Button"]`);
 
     return [
       navigationRule,
-      // Intent：X 主导航入口的第一列是图标、最后一列是文字。默认统一收起所有文字，
+      // Intent：X 主导航入口在宽侧栏时第一列是图标、最后一列是文字；浏览器缩放或窄视口下 X 会移除文字列，
+      // 仅保留单个图标子节点。限定 :not(:first-child) 只收起真正的文字，避免窄侧栏下误隐藏图标。
       // 鼠标进入整个左栏或键盘的可见焦点位于其中时统一恢复，避免逐项悬停造成宽度反复跳动。
       // 不能使用 :focus-within：鼠标点击 Tab 后普通焦点会一直保留，导致鼠标离开后标签仍无法收起。
       `${navigationLabelSelectors.join(",\n")} {\n  display: none !important;\n}`,
@@ -186,6 +188,10 @@
     document.documentElement.classList.toggle(
       HIDE_POST_SHARE_BUTTON_CLASS,
       settings.enabled && hiddenPostIds.has("shareButton")
+    );
+    document.documentElement.classList.toggle(
+      NOTIFICATION_DOT_ONLY_CLASS,
+      settings.enabled && settings.notificationDotOnly
     );
   }
 

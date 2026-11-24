@@ -20,6 +20,11 @@
   const BADGE_CLASS = "better-x-unread-badge";
   const BADGE_LABEL_CLASS = "better-x-unread-label";
   const BADGE_COUNT_CLASS = "better-x-unread-count";
+  const COMPACT_LAYOUT_CLASS = "better-x-unread-compact";
+  const COMPACT_NAV_OFFSET_VAR = "--better-x-unread-compact-offset";
+  const INLINE_BADGE_GAP = 8;
+  const COMPACT_BADGE_GAP = 4;
+  const COMPACT_LAYOUT_HYSTERESIS = 8;
   const MENU_ID = "better-x-unread-menu";
   const MENU_CLASS = "better-x-unread-menu";
   const MENU_OPTION_CLASS = "better-x-unread-menu-option";
@@ -34,12 +39,17 @@
   let readStateReady = false;
   let observer = null;
   let tweetVisibilityObserver = null;
+  let layoutResizeObserver = null;
+  let observedBanner = null;
+  let observedPrimaryColumn = null;
   let pendingInitialPage = null;
   let session = null;
   let nextPageTimer = null;
   let persistReadStateTimer = null;
   let visibleScanFrame = null;
   let badgePositionFrame = null;
+  let cachedInlineBadgeWidth = null;
+  let cachedInlineBadgeValue = null;
   let openReadMenu = null;
   let badgeValue = "…";
   let badgeLoading = true;
@@ -139,6 +149,43 @@
         color: rgba(83, 100, 113, 0.72);
       }
 
+      .${BADGE_CLASS}[data-layout="compact"] {
+        height: auto;
+        min-height: 36px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 3px;
+        padding: 4px 6px;
+        border-radius: 12px;
+      }
+
+      /* Intent：中文等语言环境的 Chrome 默认最小字号为 12px，直接写小于 12px 的 font-size 会被钳制。
+         以 12px 为基准再做等比缩放，可保证各语言浏览器下的视觉字号一致且略窄于下方胶囊。 */
+      .${BADGE_CLASS}[data-layout="compact"] .${BADGE_LABEL_CLASS} {
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 12px;
+        letter-spacing: -0.01em;
+        margin: -1px -4px;
+        transform: scale(0.76);
+        transform-origin: center;
+      }
+
+      .${BADGE_CLASS}[data-layout="compact"] .${BADGE_COUNT_CLASS} {
+        min-width: 32px;
+        height: 17px;
+        padding: 0 7px;
+        font-size: 11px;
+        line-height: 17px;
+      }
+
+      /* Intent：浏览器缩放到 110% 等窄视口下，X 会把左栏收窄为仅图标列，Logo 右侧紧邻主时间轴。
+         将未读控件切为居中双行紧凑态并放在 Logo 正下方，同时下移左侧导航列表以留出独立空间，
+         避免跨出左栏压住时间轴或与首个导航图标重叠。 */
+      html.${COMPACT_LAYOUT_CLASS} [role="banner"] nav[role="navigation"] {
+        margin-top: var(${COMPACT_NAV_OFFSET_VAR}, 48px) !important;
+      }
+
       .${MENU_CLASS} {
         position: fixed;
         z-index: 2147483647;
@@ -186,13 +233,109 @@
       );
   }
 
+  function clearCompactLayoutState() {
+    document.documentElement.classList.remove(COMPACT_LAYOUT_CLASS);
+    document.documentElement.style.removeProperty(COMPACT_NAV_OFFSET_VAR);
+  }
+
+  function syncLayoutResizeObserver(anchor) {
+    if (typeof ResizeObserver !== "function") {
+      return;
+    }
+
+    const nextBanner = anchor?.closest('[role="banner"]') || null;
+    const nextPrimaryColumn = document.querySelector('[data-testid="primaryColumn"]') || null;
+    if (nextBanner === observedBanner && nextPrimaryColumn === observedPrimaryColumn) {
+      return;
+    }
+
+    layoutResizeObserver?.disconnect();
+    observedBanner = nextBanner;
+    observedPrimaryColumn = nextPrimaryColumn;
+    if (!nextBanner && !nextPrimaryColumn) {
+      return;
+    }
+
+    // Intent：浏览器缩放或窗口跨过 X 的响应式断点时，左栏可能在无节点增删的情况下通过 CSS 改变宽度。
+    // 直接观察左栏和主时间轴尺寸变化，确保 100% 与 110% 之间切换后立即重排未读控件。
+    layoutResizeObserver ||= new ResizeObserver(() => {
+      if (isFeatureActive()) {
+        scheduleBadgePosition();
+      }
+    });
+    if (nextBanner) {
+      layoutResizeObserver.observe(nextBanner);
+    }
+    if (nextPrimaryColumn) {
+      layoutResizeObserver.observe(nextPrimaryColumn);
+    }
+  }
+
   function removeUnreadBadge() {
+    syncLayoutResizeObserver(null);
+    clearCompactLayoutState();
+    cachedInlineBadgeWidth = null;
+    cachedInlineBadgeValue = null;
     document.querySelectorAll(`.${BADGE_CLASS}`).forEach((badge) => {
       if (openReadMenu?.badge === badge) {
         closeReadMenu();
       }
       badge.remove();
     });
+  }
+
+  function findRightBoundary(anchor, anchorRect) {
+    const candidates = [window.innerWidth];
+    const primaryColumn = document.querySelector('[data-testid="primaryColumn"]');
+    const main = document.querySelector("main");
+    const banner = anchor.closest('[role="banner"]');
+
+    // Intent：缩放或窄视口下 X 会把左栏收窄为仅图标列，此时 Logo 右侧紧邻主时间轴。
+    // 以左栏右边界及主内容区左边界共同约束横向可用空间，避免未读控件跨出左栏压住时间轴。
+    [primaryColumn, main].forEach((element) => {
+      if (!element) {
+        return;
+      }
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.left > anchorRect.left && rect.top < anchorRect.bottom + 80) {
+        candidates.push(rect.left);
+      }
+    });
+
+    if (banner) {
+      const bannerRect = banner.getBoundingClientRect();
+      if (bannerRect.width > 0 && bannerRect.right > anchorRect.left) {
+        candidates.push(bannerRect.right);
+      }
+    }
+
+    return Math.min(...candidates);
+  }
+
+  function measureInlineBadgeWidth(badge) {
+    const currentValue = badge.querySelector(`.${BADGE_COUNT_CLASS}`)?.textContent || "";
+    if (badge.dataset.layout !== "compact") {
+      const measured = badge.getBoundingClientRect().width || badge.offsetWidth;
+      if (measured > 0) {
+        cachedInlineBadgeWidth = measured;
+        cachedInlineBadgeValue = currentValue;
+        return measured;
+      }
+    }
+
+    if (cachedInlineBadgeWidth && cachedInlineBadgeValue === currentValue) {
+      return cachedInlineBadgeWidth;
+    }
+
+    const previousLayout = badge.dataset.layout;
+    delete badge.dataset.layout;
+    const measured = badge.getBoundingClientRect().width || badge.offsetWidth || 104;
+    if (previousLayout) {
+      badge.dataset.layout = previousLayout;
+    }
+    cachedInlineBadgeWidth = measured;
+    cachedInlineBadgeValue = currentValue;
+    return measured;
   }
 
   function positionUnreadBadge(badge, anchor) {
@@ -203,17 +346,58 @@
     const anchorRect = anchor.getBoundingClientRect();
     if (anchorRect.width <= 0 || anchorRect.height <= 0) {
       badge.style.visibility = "hidden";
+      clearCompactLayoutState();
       return;
     }
 
     badge.style.visibility = "visible";
-    const badgeWidth = badge.getBoundingClientRect().width || badge.offsetWidth || 96;
+    const rightBoundary = findRightBoundary(anchor, anchorRect);
+    const availableRight = rightBoundary - (anchorRect.right + INLINE_BADGE_GAP) - INLINE_BADGE_GAP;
+    const wasCompact = badge.dataset.layout === "compact";
+    const requiredInlineWidth = measureInlineBadgeWidth(badge);
+    const useCompact = availableRight < requiredInlineWidth + (wasCompact ? COMPACT_LAYOUT_HYSTERESIS : 0);
+
+    if (useCompact) {
+      if (badge.dataset.layout !== "compact") {
+        badge.dataset.layout = "compact";
+      }
+      const badgeRect = badge.getBoundingClientRect();
+      const badgeWidth = badgeRect.width || badge.offsetWidth || 44;
+      const badgeHeight = badgeRect.height || badge.offsetHeight || 38;
+      const maxLeft = Math.max(4, Math.min(window.innerWidth, rightBoundary) - badgeWidth - 4);
+      const centeredLeft = anchorRect.left + ((anchorRect.width - badgeWidth) / 2);
+      const nextLeft = Math.max(4, Math.min(maxLeft, centeredLeft));
+      const nextTop = Math.max(8, Math.min(
+        window.innerHeight - badgeHeight - 8,
+        anchorRect.bottom + COMPACT_BADGE_GAP
+      ));
+
+      badge.style.left = `${nextLeft}px`;
+      badge.style.top = `${nextTop}px`;
+
+      const navOffset = `${Math.ceil(badgeHeight + (COMPACT_BADGE_GAP * 2) + 2)}px`;
+      if (!document.documentElement.classList.contains(COMPACT_LAYOUT_CLASS)) {
+        document.documentElement.classList.add(COMPACT_LAYOUT_CLASS);
+      }
+      if (document.documentElement.style.getPropertyValue(COMPACT_NAV_OFFSET_VAR) !== navOffset) {
+        document.documentElement.style.setProperty(COMPACT_NAV_OFFSET_VAR, navOffset);
+      }
+      return;
+    }
+
+    if (badge.dataset.layout) {
+      delete badge.dataset.layout;
+    }
+    clearCompactLayoutState();
+
+    const badgeWidth = badge.getBoundingClientRect().width || badge.offsetWidth || requiredInlineWidth;
     const badgeHeight = badge.offsetHeight || 40;
-    // Intent：Unread 以顶部 X Logo 为锚点，排列在 Logo 右侧并垂直居中。
+    const maxRight = Math.min(window.innerWidth, rightBoundary);
+    // Intent：宽侧栏模式下，Unread 以顶部 X Logo 为锚点，排列在 Logo 右侧并垂直居中。
     // 不再移动左下角账号“更多”按钮，避免其 hover 布局变化影响未读控件的位置。
     badge.style.left = `${Math.max(8, Math.min(
-      window.innerWidth - badgeWidth - 8,
-      anchorRect.right + 8
+      maxRight - badgeWidth - 8,
+      anchorRect.right + INLINE_BADGE_GAP
     ))}px`;
     badge.style.top = `${Math.max(8, Math.min(
       window.innerHeight - badgeHeight - 8,
@@ -230,6 +414,7 @@
       const badge = document.querySelector(`.${BADGE_CLASS}`);
       const anchor = findUnreadAnchor();
       if (badge && anchor) {
+        syncLayoutResizeObserver(anchor);
         positionUnreadBadge(badge, anchor);
       }
     });
@@ -270,8 +455,9 @@
       const bodyStyle = getComputedStyle(document.body);
       badge.style.color = bodyStyle.color;
     }
-    positionUnreadBadge(badge, anchor);
+    syncLayoutResizeObserver(anchor);
     applyBadgeState(badge);
+    positionUnreadBadge(badge, anchor);
     return badge;
   }
 
@@ -298,10 +484,7 @@
     // 避免从贴文详情返回主页后只剩空徽标或 loading 圆点。
     badgeValue = String(value);
     badgeLoading = loading;
-    const badge = getBadge();
-    if (badge) {
-      applyBadgeState(badge);
-    }
+    getBadge();
   }
 
   function closeReadMenu({ restoreFocus = false } = {}) {
@@ -331,9 +514,12 @@
 
     const badgeRect = badge.getBoundingClientRect();
     const menuWidth = menu.offsetWidth || 164;
+    const preferredLeft = badge.dataset.layout === "compact"
+      ? badgeRect.left
+      : badgeRect.right - menuWidth;
     const left = Math.max(8, Math.min(
       window.innerWidth - menuWidth - 8,
-      badgeRect.right - menuWidth
+      preferredLeft
     ));
     menu.style.left = `${left}px`;
     menu.style.top = `${Math.max(
@@ -890,6 +1076,7 @@
     document.addEventListener("keydown", handleMenuKeydown);
     window.addEventListener("scroll", handleUnreadViewportChange, { capture: true, passive: true });
     window.addEventListener("resize", handleUnreadViewportChange, { passive: true });
+    window.visualViewport?.addEventListener("resize", handleUnreadViewportChange, { passive: true });
     chrome.storage.onChanged.addListener(handleStorageChange);
 
     chrome.storage.sync.get(

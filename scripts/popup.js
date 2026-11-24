@@ -16,6 +16,7 @@
   const saveStatus = document.getElementById("save-status");
   const hasExtensionStorage = Boolean(globalThis.chrome?.storage?.sync);
 
+  let notificationDotOnlyInput = null;
   let currentSettings = settingsModel.normalizeSettings(settingsModel.DEFAULT_SETTINGS);
   let statusTimer = null;
 
@@ -57,10 +58,47 @@
     return label;
   }
 
+  function createNotificationDotSetting() {
+    const label = document.createElement("label");
+    label.className = "setting setting--sub";
+    label.htmlFor = "notification-dot-only";
+
+    const copy = document.createElement("span");
+    copy.className = "setting__copy";
+
+    const name = document.createElement("span");
+    name.className = "setting__name";
+    name.textContent = "Notification dot only";
+
+    const switchContainer = document.createElement("span");
+    switchContainer.className = "switch";
+
+    const input = document.createElement("input");
+    input.id = "notification-dot-only";
+    input.type = "checkbox";
+    input.dataset.setting = "notificationDotOnly";
+    input.setAttribute("aria-label", "Show notification dot without count");
+    notificationDotOnlyInput = input;
+
+    const track = document.createElement("span");
+    track.className = "switch__track";
+    track.setAttribute("aria-hidden", "true");
+
+    copy.append(name);
+    switchContainer.append(input, track);
+    label.append(copy, switchContainer);
+    return label;
+  }
+
   function renderListSettings(container, items, group) {
     const fragment = document.createDocumentFragment();
     items.forEach((item) => {
       fragment.append(createListSetting(item, group));
+      // Intent：紧跟在左侧导航的 Notifications 入口下方展示其气泡样式子开关，
+      // 保持相关设置就近归属，同时不影响原有 NAV_ITEMS 的显隐数据结构。
+      if (group === "nav" && item.id === "notifications") {
+        fragment.append(createNotificationDotSetting());
+      }
     });
     container.replaceChildren(fragment);
   }
@@ -79,6 +117,9 @@
     hideTimelineComposerInput.checked = !currentSettings.hideTimelineComposer;
     hideTimelineManageButtonInput.checked = !currentSettings.hideTimelineManageButton;
     showUnreadCountInput.checked = currentSettings.showUnreadCount;
+    if (notificationDotOnlyInput) {
+      notificationDotOnlyInput.checked = currentSettings.notificationDotOnly;
+    }
     navigationContainer.querySelectorAll("input[data-nav-id]").forEach((input) => {
       input.checked = !hiddenNavIds.has(input.dataset.navId);
     });
@@ -202,6 +243,15 @@
       currentSettings = {
         ...currentSettings,
         showUnreadCount: input.checked
+      };
+      saveSettings();
+      return;
+    }
+
+    if (input === notificationDotOnlyInput) {
+      currentSettings = {
+        ...currentSettings,
+        notificationDotOnly: input.checked
       };
       saveSettings();
       return;

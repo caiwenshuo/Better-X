@@ -124,6 +124,16 @@ h2 {
   border-top: 0;
 }
 
+.setting--sub {
+  min-height: 44px;
+  padding-left: 28px;
+}
+
+.setting--sub .setting__name {
+  color: #536471;
+  font-weight: 550;
+}
+
 .panel[data-disabled="true"] {
   opacity: 0.56;
 }

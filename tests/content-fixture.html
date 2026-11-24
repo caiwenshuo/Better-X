@@ -17,6 +17,45 @@
         left: 720px;
       }
 
+      /* 响应式侧栏场景模拟真实 X 在 100%（宽侧栏）与 110% 缩放（窄图标侧栏）下的布局切换。 */
+      .fixture-responsive-sidebar body {
+        display: flex;
+        justify-content: center;
+      }
+
+      .fixture-responsive-sidebar header[role="banner"] {
+        box-sizing: border-box;
+        width: 275px;
+        flex: 0 0 275px;
+        padding: 4px 12px;
+      }
+
+      .fixture-responsive-sidebar main {
+        width: 600px;
+        flex: 0 0 600px;
+        border-left: 1px solid #eff3f4;
+        border-right: 1px solid #eff3f4;
+      }
+
+      .fixture-responsive-sidebar #timeline-sticky-header {
+        width: 100%;
+      }
+
+      .fixture-responsive-sidebar.fixture-compact-sidebar header[role="banner"] {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 88px;
+        flex: 0 0 88px;
+        padding: 4px 8px;
+      }
+
+      .fixture-responsive-sidebar.fixture-ultra-compact-sidebar header[role="banner"] {
+        width: 68px;
+        flex: 0 0 68px;
+        padding: 4px 4px;
+      }
+
       #timeline-sticky-header {
         position: sticky;
         top: 0;
@@ -115,7 +154,9 @@
       globalThis.__fixtureScenario = new URLSearchParams(location.search).get("scenario") || "exact";
       globalThis.__fixtureCustomLists = new URLSearchParams(location.search).has("customLists");
       globalThis.__fixtureRestoreTabScroll = new URLSearchParams(location.search).has("restoreTabScroll");
+      globalThis.__fixtureResponsiveSidebar = new URLSearchParams(location.search).has("responsiveSidebar");
       document.documentElement.classList.toggle("fixture-tab-scroll-restore", globalThis.__fixtureRestoreTabScroll);
+      document.documentElement.classList.toggle("fixture-responsive-sidebar", globalThis.__fixtureResponsiveSidebar);
       history.replaceState({}, "", "/home");
       globalThis.__storageChangeListeners = [];
       globalThis.__fixtureLocalStorage = {
@@ -288,7 +329,14 @@
         </a>
         <a id="notifications" href="/notifications" data-testid="AppTabBar_Notifications_Link">
           <div>
-            <div id="notifications-icon" aria-hidden="true">♢</div>
+            <div id="notifications-icon" style="position: relative; width: 28px; height: 28px;">
+              <svg id="notifications-bell-svg" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+              </svg>
+              <div id="notifications-badge" aria-live="polite" aria-label="3 unread items" style="position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9999px; border: 1px solid rgb(255, 255, 255); background-color: rgb(29, 155, 240); color: rgb(255, 255, 255); font-size: 11px; line-height: 18px; text-align: center;">
+                <span id="notifications-badge-count">3</span>
+              </div>
+            </div>
             <div id="notifications-label">Notifications</div>
           </div>
         </a>
@@ -321,6 +369,7 @@
       </button>
     </header>
     <main>
+      <div data-testid="primaryColumn">
       <div id="timeline-sticky-header">
         <div id="timeline-header-layout">
           <div id="timeline-tab-area">
@@ -386,6 +435,7 @@
           </div>
         </div>
       </article>
+      </div>
     </main>
     <div data-testid="sidebarColumn">
       <div id="right-search-container" style="position: fixed; width: 350px; height: 53px;">
@@ -528,6 +578,26 @@
       document.getElementById("fixture-hide-manage-button").addEventListener("click", () => {
         emitManageButtonSetting(true);
       });
+
+      globalThis.__setFixtureSidebarMode = function setFixtureSidebarMode(mode) {
+        const isCompact = mode === "compact" || mode === "ultra-compact";
+        document.documentElement.classList.toggle("fixture-compact-sidebar", isCompact);
+        document.documentElement.classList.toggle("fixture-ultra-compact-sidebar", mode === "ultra-compact");
+        // Intent：复现真实 X 在窄侧栏下移除导航文字节点、仅保留单个图标 div 的 DOM 变化。
+        document.querySelectorAll('header[role="banner"] nav[role="navigation"] > a > div, header[role="banner"] nav[role="navigation"] > button > div')
+          .forEach((wrapper) => {
+            if (isCompact) {
+              const label = wrapper.children[1];
+              if (label && !wrapper.__savedLabel) {
+                wrapper.__savedLabel = label;
+                label.remove();
+              }
+            } else if (wrapper.__savedLabel && !wrapper.contains(wrapper.__savedLabel)) {
+              wrapper.append(wrapper.__savedLabel);
+              wrapper.__savedLabel = null;
+            }
+          });
+      };
 
       document.getElementById("fixture-open-post").addEventListener("click", () => {
         history.pushState({}, "", "/fixture/status/150");

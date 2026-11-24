@@ -55,3 +55,63 @@ html.better-x-hide-post-id article[data-testid="tweet"]
   [data-testid="User-Name"] div:has(> [tabindex="-1"]) + [aria-hidden="true"] {
   padding-left: 0 !important;
 }
+
+/*
+ * Intent：开启“仅显示通知小气泡”后，保留 X 原生未读角标的主题背景色与描边，仅在存在未读内容（:not(:empty)）
+ * 时将其收缩为铃铛右上角的小圆点并隐藏数字文本；无未读时不渲染节点或为空节点，不会凭空出现圆点。
+ * 同时限定在图标容器（div:first-child）内且排除包含 SVG 的节点，避免窄侧栏单子节点模式下误伤铃铛图标。
+ */
+html.better-x-notification-dot-only a[data-testid="AppTabBar_Notifications_Link"]
+  > div > div:first-child > div:not(:has(svg)):not(:empty),
+html.better-x-notification-dot-only a[data-testid="AppTabBar_Notifications_Link"]
+  > div > div:first-child [aria-live="polite"]:not(:has(svg)):not(:empty),
+html.better-x-notification-dot-only [role="banner"] nav[role="navigation"]
+  > a[href^="/notifications"] > div > div:first-child > div:not(:has(svg)):not(:empty),
+html.better-x-notification-dot-only [role="banner"] nav[role="navigation"]
+  > a[href^="/notifications"] > div > div:first-child [aria-live="polite"]:not(:has(svg)):not(:empty) {
+  box-sizing: content-box !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: auto !important;
+  left: auto !important;
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  color: transparent !important;
+  overflow: hidden !important;
+  transform: none !important;
+}
+
+html.better-x-notification-dot-only a[data-testid="AppTabBar_Notifications_Link"]
+  > div > div:first-child > div:not(:has(svg)):not(:empty) div,
+html.better-x-notification-dot-only a[data-testid="AppTabBar_Notifications_Link"]
+  > div > div:first-child [aria-live="polite"]:not(:has(svg)):not(:empty) div,
+html.better-x-notification-dot-only [role="banner"] nav[role="navigation"]
+  > a[href^="/notifications"] > div > div:first-child > div:not(:has(svg)):not(:empty) div,
+html.better-x-notification-dot-only [role="banner"] nav[role="navigation"]
+  > a[href^="/notifications"] > div > div:first-child [aria-live="polite"]:not(:has(svg)):not(:empty) div {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  color: transparent !important;
+}
+
+html.better-x-notification-dot-only a[data-testid="AppTabBar_Notifications_Link"]
+  > div > div:first-child > div:not(:has(svg)):not(:empty) span,
+html.better-x-notification-dot-only a[data-testid="AppTabBar_Notifications_Link"]
+  > div > div:first-child [aria-live="polite"]:not(:has(svg)):not(:empty) span,
+html.better-x-notification-dot-only [role="banner"] nav[role="navigation"]
+  > a[href^="/notifications"] > div > div:first-child > div:not(:has(svg)):not(:empty) span,
+html.better-x-notification-dot-only [role="banner"] nav[role="navigation"]
+  > a[href^="/notifications"] > div > div:first-child [aria-live="polite"]:not(:has(svg)):not(:empty) span {
+  display: none !important;
+}

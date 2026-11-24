@@ -179,6 +179,8 @@
     hideTimelineManageButton: false,
     // 未读计数会额外读取 Following 分页，因此默认关闭，由用户明确开启后才启动。
     showUnreadCount: false,
+    // Intent：通知图标默认保留 X 原生带数字的未读气泡；开启后改为仅显示不含数字的小圆点气泡。
+    notificationDotOnly: false,
     // Intent：默认仅保留高频的互动与个人入口，让首次安装和“Restore defaults”都得到用户确认过的精简导航。
     // 新增的 Calls、Money、History、Creator Studio 默认显示，由用户按需关闭；升级时也保留已有导航选择。
     hiddenNavItems: Object.freeze([
@@ -259,6 +261,9 @@
       showUnreadCount: typeof candidate.showUnreadCount === "boolean"
         ? candidate.showUnreadCount
         : DEFAULT_SETTINGS.showUnreadCount,
+      notificationDotOnly: typeof candidate.notificationDotOnly === "boolean"
+        ? candidate.notificationDotOnly
+        : DEFAULT_SETTINGS.notificationDotOnly,
       hiddenNavItems,
       hiddenRightItems,
       hiddenPostItems
