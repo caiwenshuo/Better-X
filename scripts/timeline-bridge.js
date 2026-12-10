@@ -13,9 +13,9 @@
   const NEXT_EVENT = "better-x:timeline-request-next";
   const STOP_EVENT = "better-x:timeline-stop";
   const ERROR_EVENT = "better-x:timeline-error";
-  // Intent：只观察 Following 使用的 HomeLatestTimeline。
-  // HomeTimeline 是算法推荐流；即使它在 Following 切换完成前先返回，也不能拿来计算未读数量。
-  const HOME_TIMELINE_PATTERN = /\/HomeLatestTimeline(?:[/?]|$)/;
+  // 新版 Relay 请求在操作名末尾加 Query，且可能发往 api.x.com。
+  // 只识别 Following 操作，避免把并行请求的算法推荐流计入未读。
+  const HOME_TIMELINE_PATTERN = /\/graphql\/[^/]+\/HomeLatestTimeline(?:Query)?(?:\/|$)/;
   const MAX_REQUEST_COUNT = 100;
   const originalFetch = window.fetch.bind(window);
   const OriginalXMLHttpRequest = window.XMLHttpRequest;
@@ -134,7 +134,14 @@
     return null;
   }
 
+  function isPromotedItem(itemContent) {
+    return itemContent?.promoted_metadata != null || itemContent?.promotedMetadata != null;
+  }
+
   function extractItemId(itemContent) {
+    if (isPromotedItem(itemContent)) {
+      return null;
+    }
     const result = unwrapTweetResult(itemContent?.tweet_results?.result);
     if (!result) {
       return null;
@@ -147,6 +154,8 @@
     const retweetedResult = unwrapTweetResult(
       result.legacy?.retweeted_status_result?.result
         || result.retweeted_status_result?.result
+        || result.retweeted_status_results?.result
+        || result.legacy?.retweeted_status_results?.result
     );
     const displayedResult = retweetedResult || result;
     return /^\d+$/.test(displayedResult.rest_id || "")
@@ -155,24 +164,27 @@
   }
 
   function extractEntryIds(entry) {
-    const entryId = String(entry?.entryId || "");
+    const entryId = String(entry?.entry_id || entry?.entryId || "");
+    const content = entry?.content;
+    // 旧版 URT 以 itemContent 包装帖子，新版 Relay 则使用 content。
+    const itemContent = content?.content || content?.itemContent;
     // Intent：X 会把 promoted-tweet 广告混在 Following 时间轴响应中，但广告可能被 X Premium、
     // 广告拦截器或其他扩展在渲染前移除。若把它们计入未读，页面将永远没有对应 article 能进入
     // 可视区并完成扣减。未读进度只统计普通时间轴内容，因此在响应解析边界直接排除广告条目。
-    if (/^promoted-tweet-/.test(entryId)) {
+    if (/^promoted-tweet-/.test(entryId) || isPromotedItem(itemContent)) {
       return [];
     }
 
     const ids = [];
-    const directId = extractItemId(entry?.content?.itemContent);
+    const directId = extractItemId(itemContent);
     if (directId) {
       ids.push(directId);
     }
 
-    const moduleItems = Array.isArray(entry?.content?.items) ? entry.content.items : [];
+    const moduleItems = Array.isArray(content?.items) ? content.items : [];
     moduleItems.forEach((moduleItem) => {
-      const itemContent = moduleItem?.item?.itemContent || moduleItem?.itemContent;
-      const id = extractItemId(itemContent);
+      const item = moduleItem?.item || moduleItem;
+      const id = extractItemId(item?.content || item?.itemContent);
       if (id) {
         ids.push(id);
       }
@@ -199,6 +211,9 @@
     if (Array.isArray(value.entries)) {
       value.entries.forEach((entry) => result.push(entry));
     }
+    if ((value.__typename || value.type) === "TimelineAddToModule") {
+      result.push({ content: { items: value.module_items || value.moduleItems } });
+    }
 
     Object.values(value).forEach((child) => {
       if (child && typeof child === "object") {
@@ -213,7 +228,7 @@
     }
     visited.add(value);
 
-    if (value.cursorType === "Bottom" && typeof value.value === "string") {
+    if ((value.cursor_type || value.cursorType) === "Bottom" && typeof value.value === "string") {
       return value.value;
     }
 
@@ -244,14 +259,15 @@
       });
     });
 
-    if (entryIds.length === 0 && !findBottomCursor(payload)) {
+    const bottomCursor = findBottomCursor(payload);
+    if (entryIds.length === 0 && !bottomCursor) {
       return null;
     }
 
     return {
       pageId: ++pageSequence,
       entryIds,
-      bottomCursor: findBottomCursor(payload),
+      bottomCursor,
       requestCursor: requestMeta?.requestCursor || null,
       isInitial: Boolean(requestMeta?.isInitial),
       manual: Boolean(manual)
@@ -282,6 +298,9 @@
     const metadataPromise = describeFetchRequest(input, init);
 
     responsePromise.then(async (response) => {
+      // 在等待请求元数据前克隆响应。新版 Relay 收到 fetch 结果后会立即读 body，
+      // 若先 await，页面可能已经占用原响应流，导致开启未读的用户漏掉首屏。
+      const responseCopy = bridgeEnabled ? response.clone() : null;
       const requestMeta = await metadataPromise;
       if (!requestMeta) {
         return;
@@ -294,9 +313,17 @@
       if (!bridgeEnabled) {
         return;
       }
+      if (!responseCopy) {
+        if (requestMeta.isInitial && !lastInitialPage) {
+          requestInitialPage();
+        }
+        return;
+      }
       try {
-        const payload = await response.clone().json();
-        publishPage(payload, requestMeta, false);
+        const payload = await responseCopy.json();
+        if (bridgeEnabled) {
+          publishPage(payload, requestMeta, false);
+        }
       } catch (_error) {
         // X 偶尔会中断或返回非 JSON 响应；不能让计数功能改变页面原请求的结果。
       }

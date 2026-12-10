@@ -2,6 +2,12 @@
   "use strict";
 
   const STORAGE_KEY = "betterXSettings";
+  // 新版 X 的品牌链接在首页由 div 包裹，在帖子详情页由 h1 包裹。
+  // 按品牌链接和导航的相对位置识别同一个左栏，避免站内切换后失去导航过滤和折叠样式。
+  const WEB_LOGO_LINK_SELECTOR = 'a[aria-label="X"][href="/home"]';
+  const WEB_RAIL_SELECTOR = `div:has(> * > ${WEB_LOGO_LINK_SELECTOR}):has(> div > nav)`;
+  const WEB_NAVIGATION_SELECTOR = `${WEB_RAIL_SELECTOR} > div > nav`;
+  const WEB_RAIL_LOGO_SELECTOR = `${WEB_RAIL_SELECTOR} > * > ${WEB_LOGO_LINK_SELECTOR}`;
 
   // Intent：同时保留 data-testid 与固定 href 两类选择器。
   // X 偶尔会更换其中一种属性，两条识别路径可以降低界面更新后功能失效的概率。
@@ -101,13 +107,13 @@
       id: "profile",
       label: "Profile",
       description: "Your profile",
-      selectors: ['[data-testid="AppTabBar_Profile_Link"]']
+      selectors: ['[data-testid="AppTabBar_Profile_Link"]', 'a:has(svg[data-icon="icon-person"])']
     },
     {
       id: "more",
       label: "More",
       description: "More features menu",
-      selectors: ['[data-testid="AppTabBar_More_Menu"]']
+      selectors: ['[data-testid="AppTabBar_More_Menu"]', 'button:has(svg[data-icon="icon-more-dots-hor-circle"])']
     }
   ]);
 
@@ -272,6 +278,9 @@
 
   globalScope.BetterXSettings = Object.freeze({
     STORAGE_KEY,
+    WEB_RAIL_SELECTOR,
+    WEB_NAVIGATION_SELECTOR,
+    WEB_RAIL_LOGO_SELECTOR,
     NAV_ITEMS,
     RIGHT_ITEMS,
     POST_ITEMS,

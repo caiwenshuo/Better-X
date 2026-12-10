@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>Better X · 新版 X 网页回归</title>
+    <link rel="stylesheet" href="/styles/content.css">
+    <style>
+      body { margin: 0; font: 16px system-ui; }
+      svg { width: 24px; height: 24px; vertical-align: middle; }
+      .layout { display: flex; }
+      #rail { position: sticky; top: 0; width: 240px; flex: none; height: 100vh; }
+      #logo { display: grid; place-items: center; width: 50px; height: 50px; margin: 4px 12px; }
+      #rail nav > a, #rail nav > button { display: block; padding: 8px 12px; }
+      #rail button > span { display: inline-flex; }
+      .columns { display: grid; grid-template-columns: 600px 280px; }
+      header, .sticky { position: sticky; top: 0; background: white; }
+      header { z-index: 1; }
+      #home-row { display: flex; height: 56px; }
+      #home-row > [role="tablist"] { display: flex; flex: 1; overflow: auto; }
+      [role="tab"] { flex: 1; }
+      #timeline { list-style: none; margin: 0; padding: 0; }
+      #second-row { margin-top: 1100px; }
+      #timeline article { min-height: 80px; }
+      #timeline { padding-bottom: 460px; }
+    </style>
+    <script>
+      const unreadOnLoad = new URL(location.href).searchParams.has("unreadOnLoad");
+      history.replaceState({}, "", "/home");
+      let settings = {
+        hideTimelineManageButton: true,
+        hideFollowingDropdown: true,
+        showUnreadCount: unreadOnLoad,
+        notificationDotOnly: true,
+        hiddenRightItems: ["searchBox", "whoToFollow", "chatDrawer"],
+        hiddenPostItems: ["accountId", "verifiedBadge", "affiliationBadge", "grokButton", "shareButton"]
+      };
+      let readState = { lastReadId: "110", readPostIds: [] };
+      const storageListeners = [];
+      chrome.storage = {
+        sync: { get: (_defaults, callback) => queueMicrotask(() => callback({ betterXSettings: settings })) },
+        local: {
+          get: (_defaults, callback) => queueMicrotask(() => callback({ betterXUnreadState: readState })),
+          set: ({ betterXUnreadState }, callback) => {
+            readState = betterXUnreadState;
+            if (callback) queueMicrotask(callback);
+          }
+        },
+        onChanged: { addListener: (listener) => storageListeners.push(listener) }
+      };
+      const applyFixtureSettings = (patch) => {
+        settings = { ...settings, ...patch };
+        storageListeners.forEach((listener) => listener({ betterXSettings: { newValue: settings } }, "sync"));
+      };
+
+      const timelineRequests = [];
+      const timelinePages = [];
+      let sortMenuOpens = 0;
+      addEventListener("better-x:timeline-page", ({ detail }) => timelinePages.push(detail));
+      const timelineURL = new URL("https://api.x.com/graphql/fixture/HomeLatestTimelineQuery");
+      timelineURL.searchParams.set("variables", JSON.stringify({ count: 20, cursor: null, enableRanking: false }));
+      const tweet = (id, fields = {}) => ({
+        entry_id: `tweet-${id}`,
+        content: {
+          __typename: "TimelineTimelineItem",
+          content: { __typename: "TimelineTweet", tweet_results: { result: { rest_id: id, ...fields } } }
+        }
+      });
+      const nativeFetch = fetch;
+      window.fetch = (input, init) => {
+        const request = new Request(input, init);
+        const url = new URL(request.url);
+        if (url.origin !== timelineURL.origin) return nativeFetch(input, init);
+
+        const { cursor, enableRanking } = JSON.parse(url.searchParams.get("variables"));
+        timelineRequests.push({ cursor, enableRanking });
+        const promoted = tweet("999");
+        promoted.content.content.promoted_metadata = { impression_id: "ad" };
+        const entries = cursor
+          ? [tweet("115"), tweet("110")]
+          : [
+            tweet("120", { quoted_status_result: { result: { rest_id: "119" } } }),
+            tweet("200", { retweeted_status_results: { result: { rest_id: "118" } } }),
+            promoted,
+            { entry_id: "cursor-bottom-1", content: { cursor_type: "Bottom", value: "page-2" } }
+          ];
+        return Promise.resolve(Response.json({
+          data: { home: { home_timeline_urt: { instructions: [{ __typename: "TimelineAddEntries", entries }] } } }
+        }));
+      };
+    </script>
+    <script defer src="/scripts/timeline-bridge.js"></script>
+    <script defer src="/scripts/settings.js"></script>
+    <script defer src="/scripts/content.js"></script>
+    <script defer src="/scripts/unread.js"></script>
+  </head>
+  <body>
+    <div class="layout">
+      <div id="rail">
+        <div><a id="logo" aria-label="X" href="/home">X</a></div>
+        <div>
+          <nav aria-label="主要">
+            <a href="/home"><span><span>⌂</span><span id="home-label"><span data-label="主页">主页</span></span></span></a>
+            <a href="/explore">探索</a>
+            <a href="/notifications"><span><span><span>♧</span><span><span id="bell-count">12</span></span></span></span></a>
+            <a href="/writer"><span><svg data-icon="icon-person"></svg>个人资料</span></a>
+            <button type="button"><span><svg data-icon="icon-more-dots-hor-circle"></svg>更多</span></button>
+          </nav>
+          <div><a id="sidebar-compose-post" href="/compose/post">发帖</a></div>
+        </div>
+        <div>
+          <button id="account" aria-label="账号菜单" data-slot="xds-menu-trigger">
+            <span id="sidebar-avatar"><span class="x-avatar">头像</span></span>
+            <span><span id="sidebar-user">Writer</span><span id="sidebar-menu-icon">…</span></span>
+          </button>
+        </div>
+      </div>
+      <div class="columns">
+        <main>
+          <div role="tablist" hidden><button role="tab">无关标签一</button><button role="tab">无关标签二</button></div>
+          <div>
+            <header class="x-page-header-surface">
+              <div id="home-row">
+                <div role="tablist">
+                  <button role="tab" data-pinned-timeline="following" aria-selected="false" aria-haspopup="menu">正在关注<svg data-icon="icon-chevron-down-md"></svg></button>
+                  <button role="tab" data-pinned-timeline="for-you" aria-selected="true">为你推荐</button>
+                  <button id="custom-list" role="tab" aria-selected="false">其他</button>
+                </div>
+                <button id="manage" data-slot="xds-button" aria-label="管理时间线"><svg data-icon="icon-plus"></svg></button>
+              </div>
+            </header>
+            <div id="composer" data-media-upload-dropzone><form><textarea aria-label="有什么新鲜事？"></textarea></form></div>
+            <ol id="timeline">
+              <li data-index="0">
+                <div data-href="/writer/status/120" role="link">
+                  <article>
+                    <div data-anchor-to-hovered-child>
+                      <div>
+                        <span>
+                          <a href="/writer">Writer</a>
+                          <div>
+                            <span id="verified" data-base-ui-click-trigger role="button" aria-haspopup="dialog">✓</span>
+                            <a id="affiliation" href="/org"><img alt="组织" width="16" height="16"></a>
+                          </div>
+                        </span>
+                        <span id="handle"><a href="/writer">@writer</a></span>
+                      </div>
+                      <a id="timestamp" href="/writer/status/120">1 小时</a>
+                    </div>
+                    <button id="ask-grok" data-slot="xds-button"><svg data-icon="icon-logo-grok"></svg>解释这个帖子</button>
+                    <p>正文提及 <a id="mention" href="/writer">@writer</a></p>
+                    <div data-href="/reader/status/119" role="link">
+                      <article>
+                        <div data-anchor-to-hovered-child>
+                          <div><span><a href="/reader">Reader</a></span><span id="quote-handle"><a href="/reader">@reader</a></span></div>
+                        </div>
+                      </article>
+                    </div>
+                    <div role="group"><button data-engagement-action="bookmark">书签</button><button data-engagement-action="share">分享</button></div>
+                  </article>
+                </div>
+              </li>
+              <li id="second-row" data-index="1"><div data-href="/reader/status/118" role="link"><article id="repost">转帖</article></div></li>
+            </ol>
+            <div data-media-upload-dropzone><form><textarea id="reply" aria-label="回复"></textarea></form></div>
+          </div>
+        </main>
+        <aside class="lg:flex">
+          <div>
+            <div>
+              <div id="search" class="sticky"><div><form role="search"><input aria-label="搜索"></form></div></div>
+              <section id="trends"><h2>有什么新鲜事</h2><a href="/explore">更多</a></section>
+              <section id="suggestions"><h2>推荐关注</h2><div data-who-to-follow>建议关注的账号</div></section>
+              <nav id="footer"><a href="/tos">条款</a></nav>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <div id="grok-dock" data-slot="xds-dock-window"><button data-slot="xds-dock-launcher"><svg data-icon="icon-logo-grok"></svg></button></div>
+    <div id="chat-dock" data-slot="xds-dock-window"><button data-slot="xds-dock-launcher"><svg data-icon="icon-chat"></svg></button></div>
+    <script>
+      const homeTabs = document.querySelector("#home-row [role=tablist]");
+      homeTabs.addEventListener("click", ({ target }) => {
+        const selected = target.closest("[role=tab]");
+        if (selected) {
+          if (selected.dataset.pinnedTimeline === "following" && selected.getAttribute("aria-selected") === "true") {
+            sortMenuOpens += 1;
+          }
+          homeTabs.querySelectorAll("[role=tab]").forEach((tab) => {
+            tab.setAttribute("aria-selected", String(tab === selected));
+          });
+        }
+      });
+      // 模拟 Relay 紧接 fetch 消费原 body，确保启用未读时旁路读取不会丢掉首屏。
+      document.addEventListener("DOMContentLoaded", async () => { await (await fetch(timelineURL)).json(); });
+    </script>
+  </body>
+</html>

@@ -34,6 +34,7 @@
   const NOTIFICATION_DOT_ONLY_CLASS = "better-x-notification-dot-only";
   const BANNER_SELECTOR = '[role="banner"]';
   const BANNER_NAVIGATION_SELECTOR = `${BANNER_SELECTOR} nav[role="navigation"]`;
+  const MAIN_NAVIGATION_SELECTOR = `:is(${BANNER_NAVIGATION_SELECTOR}, ${settingsModel.WEB_NAVIGATION_SELECTOR})`;
   const COMPOSE_BUTTON_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_NewTweet_Button"]`;
   const ACCOUNT_SWITCHER_SELECTOR = `${BANNER_SELECTOR} [data-testid="SideNav_AccountSwitcher_Button"]`;
   const SCROLL_DIRECTION_THRESHOLD = 12;
@@ -74,7 +75,7 @@
     const selectors = settingsModel.NAV_ITEMS
       .filter((item) => hiddenIds.has(item.id))
       .flatMap((item) => item.selectors)
-      .map((selector) => `${BANNER_NAVIGATION_SELECTOR} > ${selector}`);
+      .map((selector) => `${MAIN_NAVIGATION_SELECTOR} > ${selector}`);
 
     const navigationRule = selectors.length > 0
       ? `${selectors.join(",\n")} {\n  display: none !important;\n}`
@@ -155,6 +156,18 @@
     document.documentElement.classList.toggle(ENABLED_CLASS, settings.enabled);
     document.documentElement.classList.toggle(HIDE_SIDEBAR_CLASS, hideEntireSidebar);
     document.documentElement.classList.toggle(
+      "better-x-hide-right-search",
+      settings.enabled && hiddenRightIds.has("searchBox")
+    );
+    document.documentElement.classList.toggle(
+      "better-x-hide-right-trends",
+      settings.enabled && hiddenRightIds.has("whatsHappening")
+    );
+    document.documentElement.classList.toggle(
+      "better-x-hide-right-suggestions",
+      settings.enabled && hiddenRightIds.has("whoToFollow")
+    );
+    document.documentElement.classList.toggle(
       HIDE_GROK_DRAWER_CLASS,
       settings.enabled && hiddenRightIds.has("grokDrawer")
     );
@@ -195,34 +208,35 @@
     );
   }
 
-  function findHomeTimelineTabs() {
+  function findHomeTimeline() {
     if (location.pathname !== "/home") {
-      return [];
+      return null;
     }
 
-    const main = document.querySelector("main");
-    if (!main) {
-      return [];
-    }
-
-    const tabLists = main.querySelectorAll('[role="tablist"]');
+    let legacyTimeline = null;
+    const tabLists = document.querySelectorAll('main [role="tablist"]');
     for (const tabList of tabLists) {
       const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'))
         .filter((tab) => tab.closest('[role="tablist"]') === tabList);
 
-      // Intent：X 主页的首个标签为算法时间轴，第二个标签为关注时间轴。
-      // 仅处理至少有两个真正 tab 的列表，可避开发帖工具栏等同样使用 navigation 的区域。
-      if (tabs.length >= 2) {
-        return tabs;
+      // 新版原生标签提供固定的时间线标识。按标识定位，避免改序或原生取消固定后误隐藏关注或清单。
+      const forYouTab = tabs.find((tab) => tab.dataset.pinnedTimeline === "for-you");
+      const followingTab = tabs.find((tab) => tab.dataset.pinnedTimeline === "following");
+      if (forYouTab || followingTab) {
+        const customTabs = tabs.filter((tab) => tab !== forYouTab && tab !== followingTab);
+        return { tabList, tabs, forYouTab, followingTab, customTabs };
+      }
+
+      // 旧版主页的首个标签为 For You，第二个标签为 Following，后面是固定的自定义列表。
+      if (!legacyTimeline && tabs.length >= 2) {
+        legacyTimeline = { tabList, tabs, forYouTab: tabs[0], followingTab: tabs[1], customTabs: tabs.slice(2) };
       }
     }
 
-    return [];
+    return legacyTimeline;
   }
 
-  function findHomeTimelineHeader() {
-    const tabs = findHomeTimelineTabs();
-    const tabList = tabs[0]?.closest('[role="tablist"]');
+  function findHomeTimelineHeader(tabList = findHomeTimeline()?.tabList) {
     const main = tabList?.closest("main");
     if (!tabList || !main) {
       return null;
@@ -278,8 +292,8 @@
       return;
     }
 
-    const selectedIndex = findHomeTimelineTabs()
-      .findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const timeline = findHomeTimeline();
+    const selectedIndex = timeline?.tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true") ?? -1;
     if (selectedIndex !== -1) {
       // 也覆盖键盘选择、X 自身切换和隐藏当前列表后的自动切回，不只依赖鼠标点击。
       if (lastSelectedHomeTabIndex !== -1 && selectedIndex !== lastSelectedHomeTabIndex) {
@@ -288,7 +302,7 @@
       lastSelectedHomeTabIndex = selectedIndex;
     }
 
-    const header = findHomeTimelineHeader();
+    const header = findHomeTimelineHeader(timeline?.tabList);
     removeTimelineHeaderOverrides(header);
     if (!header) {
       return;
@@ -313,7 +327,7 @@
       return;
     }
     const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
-    if (!tab || !findHomeTimelineTabs().includes(tab)) {
+    if (!tab || !findHomeTimeline()?.tabs.includes(tab)) {
       return;
     }
     const navigationKey = event.type === "keydown"
@@ -421,6 +435,15 @@
   }
 
   function findHomeTimelineHeaderLayout(tabList) {
+    if (tabList?.querySelector("[data-pinned-timeline]")) {
+      // 新版滚动容器本身就是 tablist，管理按钮是同一行上的直属兄弟节点。
+      const layout = tabList.parentElement;
+      const actionArea = layout?.querySelector(':scope > button[data-slot="xds-button"]:has(svg[data-icon="icon-plus"])');
+      return actionArea
+        ? { layout, tabArea: tabList, actionArea }
+        : null;
+    }
+
     const navigation = tabList?.closest('nav[role="navigation"]');
     const tabArea = navigation?.parentElement;
     const layout = tabArea?.parentElement;
@@ -465,7 +488,7 @@
       return;
     }
 
-    const tabList = findHomeTimelineTabs()[0]?.closest('[role="tablist"]');
+    const tabList = findHomeTimeline()?.tabList;
     const actionArea = findHomeTimelineHeaderLayout(tabList)?.actionArea;
 
     // Intent：管理时间线按钮没有稳定的 data-testid，且 tooltip 文案会随语言变化。
@@ -515,26 +538,22 @@
   function applyTimelineSetting() {
     removeTimelineOverrides();
     removeTimelineCenteringOverrides();
-    const tabs = findHomeTimelineTabs();
-    if (tabs.length < 2) {
+    const timeline = findHomeTimeline();
+    if (!timeline) {
       observeTimelineTabSize(null);
       return;
     }
 
-    const tabList = tabs[0].closest('[role="tablist"]');
+    const { tabList, tabs, forYouTab, followingTab, customTabs } = timeline;
     observeTimelineTabSize(tabList);
-    if (!settings.hideForYouTimeline && !settings.hideCustomListTimelines) {
+    if (!followingTab || (!settings.hideForYouTimeline && !settings.hideCustomListTimelines)) {
       updateTimelineScrollButtonState(tabList);
       return;
     }
 
-    const forYouTab = tabs[0];
-    const followingTab = tabs[1];
-    // Intent：主页固定的前两个 Tab 分别是 For You 与 Following，之后才是用户固定的自定义列表。
-    // 按结构区分而非匹配列表名称，既支持任意语言/名称，也让列表开关始终与 For You 开关独立。
     const hiddenTabs = [
-      ...(settings.hideForYouTimeline ? [forYouTab] : []),
-      ...(settings.hideCustomListTimelines ? tabs.slice(2) : [])
+      ...(settings.hideForYouTimeline && forYouTab ? [forYouTab] : []),
+      ...(settings.hideCustomListTimelines ? customTabs : [])
     ];
 
     // Intent：隐藏当前选中的列表时先返回 Following，避免页面停留在没有可见选中入口的时间轴。
@@ -584,7 +603,7 @@
       return;
     }
 
-    const followingTab = findHomeTimelineTabs()[1];
+    const followingTab = findHomeTimeline()?.followingTab;
     if (!followingTab) {
       return;
     }
@@ -623,7 +642,7 @@
     const tab = event.target instanceof Element
       ? event.target.closest('[role="tab"]')
       : null;
-    if (!tab || tab.getAttribute("aria-selected") !== "true" || tab !== findHomeTimelineTabs()[1]) {
+    if (!tab || tab.getAttribute("aria-selected") !== "true" || tab !== findHomeTimeline()?.followingTab) {
       return;
     }
     if (event.type === "keydown" && !["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) {
@@ -642,8 +661,17 @@
       return null;
     }
 
-    const timelineHeader = findHomeTimelineHeader();
+    // 新版首页可能先渲染发帖卡片，再加载时间线标签。直接识别页头以便在这段时间也能隐藏卡片。
+    const timelineHeader = document.querySelector("main header.x-page-header-surface") || findHomeTimelineHeader();
     const timelineContainer = timelineHeader?.parentElement;
+    // 新版发帖卡片的拖放区是吸顶栏的同级节点。限定这一层，避免把弹窗或帖子回复框一起隐藏。
+    const composerCard = timelineContainer?.querySelector(
+      ':scope > [data-media-upload-dropzone]:has(> form textarea)'
+    );
+    if (composerCard) {
+      return composerCard;
+    }
+
     const textarea = timelineContainer?.querySelector('[data-testid^="tweetTextarea_"]');
     if (!timelineHeader || !timelineContainer || !textarea) {
       return null;

@@ -3,10 +3,12 @@
  * 在同步设置读取完成、脚本为右栏打上最终状态 class 之前，先阻止 X 绘制右栏骨架与悬浮 loading 按钮。
  */
 html:not(.better-x-settings-ready) [data-testid="sidebarColumn"],
+html:not(.better-x-settings-ready) main + aside[class~="lg:flex"],
 html.better-x-enabled:not(.better-x-sidebar-ready) [data-testid="sidebarColumn"],
 html:not(.better-x-settings-ready) [data-testid="GrokDrawer"],
 html:not(.better-x-settings-ready) [data-testid="chat-drawer-root"],
-html:not(.better-x-settings-ready) [data-testid="DMDrawer"] {
+html:not(.better-x-settings-ready) [data-testid="DMDrawer"],
+html:not(.better-x-settings-ready) [data-slot="xds-dock-window"] {
   visibility: hidden !important;
 }
 
@@ -15,17 +17,66 @@ html:not(.better-x-settings-ready) [data-testid="DMDrawer"] {
  * 直接隐藏整个 sidebarColumn，确保 X 后续异步插入的任何 loading 骨架也永远不会进入绘制流程。
  */
 html.better-x-hide-sidebar [data-testid="sidebarColumn"],
+html.better-x-hide-sidebar main + aside[class~="lg:flex"],
 html.better-x-hide-grok-drawer [data-testid="GrokDrawer"],
 html.better-x-hide-chat-drawer [data-testid="chat-drawer-root"],
-html.better-x-hide-chat-drawer [data-testid="DMDrawer"] {
+html.better-x-hide-chat-drawer [data-testid="DMDrawer"],
+html.better-x-hide-grok-drawer [data-slot="xds-dock-window"]:has(> [data-slot="xds-dock-launcher"] [data-icon="icon-logo-grok"]),
+html.better-x-hide-chat-drawer [data-slot="xds-dock-window"]:has(> [data-slot="xds-dock-launcher"] [data-icon="icon-chat"]) {
   display: none !important;
 }
 
 /*
- * 推文卡片控件全部限定在 article[data-testid="tweet"] 内，避免影响个人主页标题、搜索结果账号卡片等区域。
+ * 新版右侧栏是 main 的同级 aside。用各组件的搜索表单、探索链接和推荐标记定位外层，
+ * 让开关在内容或骨架插入时就能生效，也不会碰到时间线内同名的推荐模块。
+ */
+html.better-x-hide-right-search main + aside[class~="lg:flex"] div[class~="sticky"]:has(> div > form[role="search"]),
+html.better-x-hide-right-trends main + aside[class~="lg:flex"] section:has(> a[href="/explore"]),
+html.better-x-hide-right-suggestions main + aside[class~="lg:flex"] section:has(> [data-who-to-follow]),
+html.better-x-enabled main + aside[class~="lg:flex"] nav:has(a[href$="/tos"]) {
+  display: none !important;
+}
+
+/*
+ * 新版桌面左栏用 span 分隔图标和文字。只收起文字与发帖按钮的可见性，
+ * 保留原生左栏宽度及发帖按钮占位，鼠标移入或键盘聚焦时不会推动时间线重新排版。
+ * 品牌链接的包裹元素随路由变化，左栏定位与 settings.js 一样只约束链接的层级。
+ */
+html.better-x-enabled div:has(> * > a[aria-label="X"][href="/home"]):has(> div > nav) {
+  &:not(:hover, :has(:focus-visible)) > div > nav > :is(a, button) > span > span:has(> [data-label]) {
+    display: none !important;
+  }
+
+  &:not(:hover, :has(:focus-visible)) #sidebar-compose-post {
+    visibility: hidden !important;
+  }
+
+  & > div > button[data-slot="xds-menu-trigger"]:has(> span .x-avatar) {
+    width: 50px !important;
+    height: 50px !important;
+    margin-inline-start: 3px;
+    justify-content: center;
+    padding: 0 !important;
+
+    & > span:first-child,
+    & > span:nth-child(2) > span:first-child {
+      display: none !important;
+    }
+
+    & > span:nth-child(2),
+    & > span:nth-child(2) > span:last-child {
+      flex: 0 0 auto;
+      margin: 0;
+      padding: 0;
+    }
+  }
+}
+
+/*
+ * 旧版推文卡片控件限定在 article[data-testid="tweet"] 内，避免影响个人主页标题、搜索结果账号卡片等区域。
  * 认证标志使用 X 的稳定 test id；affiliation badge 是紧跟认证 SVG 的独立可点击组织标志。
  * Grok 的 aria-label 会随语言变化，但品牌词 Grok 保持不变，因此只匹配包含该词的推文按钮。
- * X 新版移除了分享按钮的 data-testid，改为在操作栏末尾使用带内联 style 的独立包装层；
+ * 旧版页面的部分布局移除了分享按钮的 data-testid，改为在操作栏末尾使用带内联 style 的独立包装层；
  * 隐藏整层才能同时移除图标与 flex 占位。旧 data-testid 选择器继续作为旧版页面的回退。
  */
 html.better-x-hide-verified-badge article[data-testid="tweet"]
@@ -54,6 +105,37 @@ html.better-x-hide-post-id article[data-testid="tweet"]
 html.better-x-hide-post-id article[data-testid="tweet"]
   [data-testid="User-Name"] div:has(> [tabindex="-1"]) + [aria-hidden="true"] {
   padding-left: 0 !important;
+}
+
+/*
+ * 新版主帖和引用帖使用同一套作者行结构。仅隐藏作者行的账号、徽标或关联组织，
+ * 保留正文中的 @ 提及和发布时间。分享按操作标识匹配，共用容器中的书签保持可用。
+ */
+html.better-x-hide-post-id article [data-anchor-to-hovered-child] > div > span:nth-child(2):has(> a[href^="/"]),
+html.better-x-hide-verified-badge article [data-anchor-to-hovered-child]
+  span[role="button"][aria-haspopup="dialog"][data-base-ui-click-trigger],
+html.better-x-hide-affiliation-badge article [data-anchor-to-hovered-child]
+  span[role="button"][aria-haspopup="dialog"][data-base-ui-click-trigger] + a:has(img),
+html.better-x-hide-post-grok-button article button[data-slot="xds-button"]:has([data-icon="icon-logo-grok"]),
+html.better-x-hide-post-share-button article [role="group"] [data-engagement-action="share"] {
+  display: none !important;
+}
+
+/* 新版铃铛内的第二个 span 专用于原生角标，只在它实际渲染角标内容时压成圆点。 */
+html.better-x-notification-dot-only div:has(> * > a[aria-label="X"][href="/home"]):has(> div > nav)
+  > div > nav > a[href="/notifications"] > span > span:first-child > span:nth-child(2) > :not(:empty) {
+  display: block !important;
+  box-sizing: border-box !important;
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  font-size: 0 !important;
+  line-height: 0 !important;
+  color: transparent !important;
+  overflow: hidden !important;
 }
 
 /*

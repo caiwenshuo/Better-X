@@ -28,6 +28,9 @@
   const MENU_ID = "better-x-unread-menu";
   const MENU_CLASS = "better-x-unread-menu";
   const MENU_OPTION_CLASS = "better-x-unread-menu-option";
+  const SIDEBAR_SELECTOR = `:is([role="banner"], ${settingsModel.WEB_RAIL_SELECTOR})`;
+  // 新版外层的 data-href 就是该条时间线卡片的链接。限定列表项直属卡片，排除内部引用帖。
+  const TIMELINE_POST_SELECTOR = 'article[data-testid="tweet"], li[data-index] > [role="link"][data-href*="/status/"] > article';
   const NEXT_PAGE_DELAY = 180;
   const MAX_STORED_READ_IDS = 200;
 
@@ -182,7 +185,7 @@
       /* Intent：浏览器缩放到 110% 等窄视口下，X 会把左栏收窄为仅图标列，Logo 右侧紧邻主时间轴。
          将未读控件切为居中双行紧凑态并放在 Logo 正下方，同时下移左侧导航列表以留出独立空间，
          避免跨出左栏压住时间轴或与首个导航图标重叠。 */
-      html.${COMPACT_LAYOUT_CLASS} [role="banner"] nav[role="navigation"] {
+      html.${COMPACT_LAYOUT_CLASS} :is([role="banner"] nav[role="navigation"], ${settingsModel.WEB_NAVIGATION_SELECTOR}) {
         margin-top: var(${COMPACT_NAV_OFFSET_VAR}, 48px) !important;
       }
 
@@ -228,6 +231,7 @@
     // X Logo 的 aria-label 使用稳定品牌词；第二个选择器用于兼容未提供 aria-label 的布局，
     // 并明确排除导航中的 Home Tab，避免把 Unread 放到主页图标旁边。
     return document.querySelector('[role="banner"] a[aria-label="X"]')
+      || document.querySelector(settingsModel.WEB_RAIL_LOGO_SELECTOR)
       || document.querySelector(
         '[role="banner"] a[href="/home"]:not([data-testid="AppTabBar_Home_Link"])'
       );
@@ -243,8 +247,10 @@
       return;
     }
 
-    const nextBanner = anchor?.closest('[role="banner"]') || null;
-    const nextPrimaryColumn = document.querySelector('[data-testid="primaryColumn"]') || null;
+    const nextBanner = anchor?.closest(SIDEBAR_SELECTOR) || null;
+    const nextPrimaryColumn = anchor
+      ? document.querySelector('[data-testid="primaryColumn"]') || document.querySelector("main")
+      : null;
     if (nextBanner === observedBanner && nextPrimaryColumn === observedPrimaryColumn) {
       return;
     }
@@ -288,7 +294,7 @@
     const candidates = [window.innerWidth];
     const primaryColumn = document.querySelector('[data-testid="primaryColumn"]');
     const main = document.querySelector("main");
-    const banner = anchor.closest('[role="banner"]');
+    const banner = anchor.closest(SIDEBAR_SELECTOR);
 
     // Intent：缩放或窄视口下 X 会把左栏收窄为仅图标列，此时 Logo 右侧紧邻主时间轴。
     // 以左栏右边界及主内容区左边界共同约束横向可用空间，避免未读控件跨出左栏压住时间轴。
@@ -791,6 +797,12 @@
       return null;
     }
 
+    const cardHref = article.parentElement?.getAttribute("data-href");
+    const cardId = normalizeId(cardHref?.match(/\/status\/(\d+)(?:[/?#]|$)/)?.[1]);
+    if (cardId) {
+      return cardId;
+    }
+
     // X 的主推文时间链接位于第一个 User-Name 区域。引用推文也可能包含 /status/ 链接，
     // 所以不能简单取 article 内最后一个或任意 permalink，否则会扣减错误的卡片。
     const userName = article.querySelector('[data-testid="User-Name"]');
@@ -855,10 +867,10 @@
       return;
     }
 
-    if (root instanceof Element && root.matches('article[data-testid="tweet"]')) {
+    if (root instanceof Element && root.matches(TIMELINE_POST_SELECTOR)) {
       tweetVisibilityObserver.observe(root);
     }
-    root.querySelectorAll?.('article[data-testid="tweet"]').forEach((article) => {
+    root.querySelectorAll(TIMELINE_POST_SELECTOR).forEach((article) => {
       tweetVisibilityObserver.observe(article);
     });
   }
@@ -947,11 +959,13 @@
       }
       session = null;
       stopPaging();
+      tweetVisibilityObserver?.disconnect();
       removeUnreadBadge();
       return;
     }
 
     getBadge();
+    observeTweetArticles();
     markCurrentlyVisibleArticles();
     if (pendingInitialPage) {
       const page = pendingInitialPage;
@@ -986,7 +1000,7 @@
       return;
     }
 
-    document.querySelectorAll('article[data-testid="tweet"]').forEach((article) => {
+    document.querySelectorAll(TIMELINE_POST_SELECTOR).forEach((article) => {
       const rect = article.getBoundingClientRect();
       if (rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth) {
         return;
@@ -1015,7 +1029,6 @@
     }
 
     tweetVisibilityObserver = new IntersectionObserver(handleTweetVisibility, { threshold: 0 });
-    observeTweetArticles();
 
     observer = new MutationObserver((records) => {
       const externalRecords = records.filter((record) => {
@@ -1031,14 +1044,6 @@
         return;
       }
 
-      externalRecords.forEach((record) => {
-        record.addedNodes.forEach((node) => {
-          if (node instanceof Element) {
-            observeTweetArticles(node);
-          }
-        });
-      });
-
       if (location.pathname !== lastKnownPathname) {
         // Intent：X 的站内导航通过 history API 完成，通常不会触发 popstate。
         // 借助页面本来就会发生的 DOM 重建检测路径变化，离开主页时立即终止分页，返回时重放初始页。
@@ -1048,15 +1053,26 @@
       }
 
       if (isFeatureActive()) {
+        externalRecords.forEach((record) => {
+          record.addedNodes.forEach((node) => {
+            if (node instanceof Element) {
+              observeTweetArticles(node);
+            }
+          });
+        });
         getBadge();
         // X 会复用仍在视口内的 article 节点并替换其内容；此时 IntersectionObserver 不一定重新触发。
         // 在 DOM 变更批次的下一帧补扫当前视口，确保快速滚动和节点复用都不会漏记。
         scheduleVisibleArticleScan();
-      } else {
-        removeUnreadBadge();
       }
     });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      // X 复用卡片容器时可能只改链接，不会触发 IntersectionObserver。
+      attributeFilter: ["data-href"]
+    });
   }
 
   function handleUnreadViewportChange() {
