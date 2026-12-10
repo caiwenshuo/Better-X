@@ -1,86 +1,201 @@
-# Better X - Control Panel for Twitter
+<div align="center">
 
-[English](README.md)
+<img src="images/icon-128.png" width="96" height="96" alt="Better X 图标">
 
-一个轻量的 Chrome Manifest V3 插件，用来减少 X 网页版中的干扰内容。
+# Better X
 
-[在 GitHub 查看源码](https://github.com/caiwenshuo/Better-X)
+**让 X 更安静、更专注。** 隐藏 x.com 上的算法推荐流、侧栏杂讯和各种干扰元素，每一项都可以单独开关。
 
-## v0.18.24 功能
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/libefbadfaooliicphbjhapddegkkejd?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd)
+[![Users](https://img.shields.io/chrome-web-store/users/libefbadfaooliicphbjhapddegkkejd)](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd)
+![Manifest V3](https://img.shields.io/badge/manifest-v3-blue)
+![Permissions: storage only](https://img.shields.io/badge/permissions-storage%20only-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
-- 适配新版 X 的首页、侧栏和帖子组件，并恢复关注流的未读计数。进入帖子详情时沿用列表页的左栏设置。
-- 提供插件总开关，可一键暂停或恢复所有页面调整，同时保留各项子设置。
-- 隐藏主页的“为你推荐”时间轴，并在需要时自动切换到“正在关注”。
-- Home Timeline 中新增 Custom lists 开关，可独立隐藏所有固定到主页的自定义列表标签（如“其他”），不影响 For You 开关；当前列表被隐藏时自动切回 Following，重新显示后恢复全部列表入口。
-- Home Timeline 中提供 Following dropdown 开关，默认显示“正在关注”的下拉箭头与排序菜单；关闭后持续隐藏箭头并屏蔽菜单，hover 时也不会重新显示，仍可从其他时间轴正常切回 Following。
-- 隐藏其他标签、仅剩“正在关注”后，它会相对整条顶部 bar 居中，不受右侧“+”按钮占位影响。
-- 仅剩“正在关注”时移除顶部 Tab 组件中无效的左右翻页箭头，避免 hover 时出现类似返回按钮的控件；仍有可见自定义列表时保留翻页能力。
-- 保留自定义列表时，会按实际可视宽度判断是否需要翻页；即使 X 在 hover 时错误启用按钮，只要标签没有溢出就持续隐藏箭头。存在更多标签时保留可用的翻页按钮，窗口缩放后自动重算。
-- 可独立隐藏主页时间轴顶部的发帖区域，包括头像、输入框、工具栏和发帖按钮。
-- 可独立显示或隐藏主页顶部的 Manage timelines（“+”）按钮，不影响 Following 标题居中与顶部栏滚动行为。
-- 可在左侧栏顶部 X Logo 右侧显示带 `Unread` 文字标识的未读数量；数字使用低对比度灰色胶囊，避免像通知警报一样抢占注意力。当浏览器缩放到 110% 或视口较窄触发 X 窄侧栏时，未读控件自动切换为双行紧凑态并居中放在 X Logo 正下方，同时下移左侧导航列表以防压住主时间轴或遮挡图标，切回宽栏后自动还原。首次启用会用第 101 条建立本地边界，形成最多 100 条可递减的初始未读区间；之后找到上次已读位置时显示准确数字，累计 100 条仍未找到时显示 `100+`。推文只要进入可视区域就会立即计为已读，剩余数量实时递减并在本地保留进度；点击该控件后可从英文菜单选择 `Mark all as read`。
-- 从贴文详情返回主页时，即使 X 延迟重建左侧账号区域，`Unread` 控件也会恢复最后一次数字，不再退回空徽标或 loading 状态。
-- 未读功能或插件总开关关闭时，时间轴桥接不会解析响应内容或追加分页，只保留不含响应数据的 Following 请求模板；未读控件自身的 DOM 变化也不会重新触发全页扫描，避免主页持续 loading。
-- 用户在已经打开的 X 页面中开启 Unread count 后，插件会复用此前旁路保存的 Following 请求模板立即初始化计数，无需刷新页面，也不会一直停留在 `…`。
-- 未读计数会把转推 API 的内部包装 ID 映射为页面实际显示的原推文 ID；仅当对应推文真正进入可视区域时才逐条扣减，不再根据用户到达的最深位置推断其他条目已经读过。
-- 未读计数会排除 X 时间轴响应中的 `promoted-tweet` 广告；即使广告被浏览器去广告插件在渲染前移除，也不会留下无法归零的未读数量。
-- 主页时间轴吸顶栏会在向下滚动时收起，在向上滚动或回到页面顶部时重新显示。
-- 切换 Following 与自定义列表时，顶部栏保持显示并忽略 X 恢复位置引发的程序滚动；用户下一次主动滚动后恢复自动收起，避免切换标签时上下跳动。
-- 独立隐藏左侧导航中的探索、关注推荐、通知、聊天/私信、呼叫（Calls）、Grok、Premium、Money、书签、历史（History）、社群、列表、创作者工作室（Creator Studio）、文章、招聘、个人资料和更多入口。
-- Left Navigation 中的 Notifications 下方新增 Notification dot only 子开关（默认关闭）；开启后有未读通知时仅在铃铛右上角显示不含数字的小圆点气泡，并保留 X 原生主题颜色与描边。
-- Calls、Money、History、Creator Studio 均提供独立开关；即使 X 因浏览器缩放或窗口高度变化将入口从 More 移回主侧栏，隐藏设置仍会立即生效。这些开关仅控制主侧栏，保留 More 菜单中的访问路径。
-- 左侧栏默认仅显示导航图标并隐藏发帖按钮；鼠标进入左栏或键盘焦点位于其中时，统一显示所有文字标签和发帖按钮。在浏览器缩放触发窄侧栏单图标模式时，不再误隐藏导航图标。
-- 左下角账号区域仅保留账号菜单的省略号按钮，并与左侧导航图标居中对齐。
-- 插件弹窗中的左侧导航选项全部平铺展示，统一随整个弹窗滚动，不再出现卡片内部滚动条。
-- 插件弹窗的每个开关项仅显示名称，不再展示重复的辅助描述，设置列表更加紧凑。
-- 插件界面统一改为英文单语言，不引入多语言资源或语言切换逻辑。
-- 新增 Post Cards 设置，可分别显示或隐藏账号 ID（如 `@dhh`）、认证标志、组织 affiliation 标志、推文右上角的 Ask Grok 按钮和操作栏中的 Share 按钮，并覆盖引用推文中适用的元素。
-- 品牌图标改为两片止血贴交叉组成 X：保留黑色圆角底色，以灰白叠层、中央吸收垫和透气孔表达“修复 X”的产品含义，并针对 Chrome 工具栏小尺寸优化。
-- 设置页底部的 Contact the Developer 可打开开发者的 X 主页 `@masoncaiws`，下方的 Source code on GitHub 可打开项目源码仓库。
-- 独立隐藏右侧搜索框、“有什么新鲜事”“推荐关注的人”卡片，以及右下角 Grok、聊天悬浮按钮。
-- 默认隐藏右栏底部的条款、隐私、Cookie、辅助功能等页脚链接及其空白分隔占位，不提供单独开关。
-- 右栏首次加载时会先应用隐藏规则再显示，避免已隐藏区域的 loading 骨架闪现。
-- 设置通过 `chrome.storage.sync` 保存，可在登录同一 Chrome 账号的设备间同步。
-- 设置修改后会立即应用到已经打开的 X 页面，无需刷新。
-- 设置弹窗中的内容开关统一为“开启表示显示、关闭表示隐藏”，并使用内容名称作为文案，不再混用“隐藏某项”的反向表达。
+[安装](#安装) · [功能](#功能) · [隐私](#隐私) · [参与贡献](#参与贡献) · [许可证](#许可证) · [反馈问题](https://github.com/caiwenshuo/Better-X/issues) · [English](README.md)
 
-默认隐藏“为你推荐”、主页发帖区域、右侧区域的全部五项，以及推文卡片中的账号 ID、认证标志、affiliation 标志和 Ask Grok 按钮；Custom lists、Following dropdown、Manage timelines 与 Share 按钮默认显示，Unread count 与 Notification dot only 默认关闭。左侧导航默认隐藏 Explore、Follow suggestions、Grok、Premium、Communities、Articles 和 Jobs，保留 Notifications、Chat / Messages、Calls、Money、Bookmarks、History、Lists、Creator Studio、Profile 与 More。新增导航开关默认显示，升级时保留用户已有的导航选择。首次安装和点击 “Restore defaults” 都会使用这套配置。
+<img src="docs/before-after.png" width="800" alt="使用 Better X 前后的 X 主页对比：为你推荐、发帖框、趋势、推荐关注和大部分侧栏入口都被移除">
 
-## 本地安装
+</div>
 
-1. 打开 `chrome://extensions/`。
-2. 开启右上角的“开发者模式”。
-3. 点击“加载已解压的扩展程序”。
-4. 选择本项目目录 `Better-X`。
-5. 打开或刷新 `https://x.com/home`，点击工具栏中的插件图标调整设置。
+---
 
-本地修改扩展代码后，请先在 `chrome://extensions/` 中为 Better X 点击“重新加载”，再刷新已打开的 X 页面。仅重新打开设置弹窗或刷新 X 可能仍使用旧的内容脚本，表现为新开关已经出现但页面效果没有更新。
+## 为什么用 Better X？
 
-## 项目结构
+X 网页版不断加入各种抢注意力的内容：算法推荐的“为你推荐”、趋势卡片、关注推荐、Grok、Premium 推广，还有越来越多的徽章。Better X 可以把这些都去掉，只留下按时间排序的“正在关注”。
+
+- **默认使用“正在关注”**：隐藏“为你推荐”，X 切换时间轴时自动切回“正在关注”。
+- **细粒度控制**：30 多个开关，按 X 的页面布局分组。
+- **即时生效**：设置修改后立即作用于已打开的 X 页面；右栏规则在首帧绘制前生效，刷新时隐藏的内容不会闪现。
+- **保护隐私**：只申请 `storage` 权限，不含任何统计代码，也不连接任何服务器。
+- **轻量**：纯 JavaScript 和 CSS，无需构建，没有运行时依赖。
+
+## 功能
+
+设置弹窗按 X 的页面区域分组。**开关打开表示显示，关闭表示隐藏。**
+
+### Home Timeline（主页时间轴）
+
+| 设置 | 作用 |
+| --- | --- |
+| For You | 算法推荐时间轴。关闭后 Better X 会让你停留在 Following。 |
+| Custom lists | 固定到主页的自定义列表标签。隐藏当前所在的列表时自动切回 Following。 |
+| Following dropdown | Following 标签上的排序箭头和菜单。 |
+| Post composer | 主页顶部的发帖框。 |
+| Manage timelines | 标签栏右侧的 **+** 按钮。 |
+| Unread count | 在 X Logo 旁显示一个低调的 **Unread** 徽标，统计 Following 中尚未看过的帖子，最多显示 `100+`。帖子进入可视区域即计为已读，推广帖子不计入，徽标菜单中可选择 **Mark all as read**。 |
+
+此外，Better X 会自动整理时间轴顶部，无需设置：
+
+- 吸顶栏在向下滚动时收起，向上滚动时重新出现。
+- 只剩 Following 一个标签时，标题居中，左右翻页箭头隐藏。
+
+### Left Navigation（左侧导航）
+
+- 可分别显示或隐藏 Explore、Follow suggestions、Notifications、Chat / Messages、Calls、Grok、Premium、Money、Bookmarks、History、Communities、Lists、Creator Studio、Articles、Jobs、Profile 和 More。
+- **Notification dot only** 把铃铛上的未读数字换成一个小圆点。
+- 左栏默认只显示图标；鼠标悬停或键盘焦点进入左栏时，显示文字标签和发帖按钮。
+- 这些设置在帖子详情页和 X 的窄侧栏布局中同样生效，例如浏览器缩放到 110% 时。
+
+### Right Sidebar（右侧栏）
+
+- 可分别显示或隐藏搜索框、What's happening、Who to follow，以及悬浮的 Grok 和 Chat 按钮。
+- 页脚链接（条款、隐私、Cookie 等）始终隐藏。
+
+### Post Cards（帖子卡片）
+
+- 可分别显示或隐藏 `@用户名`、认证徽章、组织 affiliation 徽章、**Ask Grok** 按钮和 **Share** 按钮，引用帖子中同样生效。
+
+### 通用
+
+- 总开关可一键暂停所有调整，同时保留各项设置。
+- 设置通过 `chrome.storage.sync` 在多台设备间同步。
+- **Restore defaults** 会把所有设置恢复为下面的默认值。
+
+<details>
+<summary><b>默认设置</b></summary>
+
+| 区域 | 默认隐藏 | 默认显示 |
+| --- | --- | --- |
+| Home Timeline | For You、发帖框 | Custom lists、Following dropdown、Manage timelines |
+| Left Navigation | Explore、Follow suggestions、Grok、Premium、Communities、Articles、Jobs | Notifications、Chat / Messages、Calls、Money、Bookmarks、History、Lists、Creator Studio、Profile、More |
+| Right Sidebar | 搜索框、What's happening、Who to follow、Grok 按钮、Chat 按钮 | 无 |
+| Post Cards | `@用户名`、认证徽章、affiliation 徽章、Ask Grok | Share |
+| 可选功能 | | Unread count 和 Notification dot only 默认**关闭** |
+
+以后版本新增的导航开关默认显示，升级时保留你已有的选择。
+
+</details>
+
+## 安装
+
+### Chrome 应用商店（推荐）
+
+从 [Chrome 应用商店](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd)安装。Chrome 以及其他支持 Chrome 应用商店扩展的 Chromium 浏览器（如 Edge、Brave、Arc）都可以使用。
+
+### 从源码安装
+
+1. 克隆仓库。
+
+   ```bash
+   git clone https://github.com/caiwenshuo/Better-X.git
+   ```
+
+2. 打开 `chrome://extensions/`，开启右上角的“开发者模式”。
+3. 点击“加载已解压的扩展程序”，选择 `Better-X` 目录。
+4. 打开 [x.com/home](https://x.com/home)，点击工具栏中的 Better X 图标调整设置。
+
+## 隐私
+
+Better X 不收集、不上传任何个人数据。
+
+- **权限**：只申请 `storage`，内容脚本只在 `x.com` 和 `twitter.com` 上运行。
+- **存储的数据**：设置保存在 Chrome 同步存储中。开启 **Unread count** 后，还会在本机保存一个已读位置标记和最多 200 个帖子 ID。
+- **网络请求**：开启 **Unread count** 后，Better X 可能会**直接向 X** 请求 Following 时间轴的后续页面，以找到上次的已读位置。这些响应只在内存中处理，不会保存或发送到其他地方。
+
+详见 [PRIVACY.md](PRIVACY.md)。
+
+## 参与贡献
+
+欢迎提交问题反馈和 Pull Request。X 经常调整页面结构，因此“某个功能失效了”这类反馈尤其有价值。
+
+### 反馈问题
+
+请[创建 issue](https://github.com/caiwenshuo/Better-X/issues)，并附上：
+
+- `chrome://extensions/` 中显示的 Better X 版本、浏览器及其缩放比例。
+- 出现问题的页面，例如主页、帖子详情或个人主页。
+- 截图；如果可以，再附上 DevTools 中相关的元素结构。
+
+### 开发环境
+
+只需要 Chrome。项目没有构建步骤，直接修改源码后重新加载扩展即可。
+
+1. 按[从源码安装](#从源码安装)的步骤加载仓库。
+2. 修改代码后，先在 `chrome://extensions/` 中为 Better X 点击“重新加载”，**再刷新已打开的 X 页面**。只重新打开弹窗时，页面中运行的仍是旧的内容脚本。
+
+### 工作原理
 
 ```text
-manifest.json            Chrome 插件清单
-popup.html               设置弹窗
-scripts/settings.js      设置模型、默认值与 X 元素选择器
-scripts/timeline-bridge.js 在 X 页面上下文捕获 Following 分页并按需请求后续页面
-scripts/content.js       页面隐藏与时间轴切换逻辑
-scripts/unread.js        未读边界、100 条上限和 Following badge
-scripts/popup.js         设置界面与存储逻辑
-styles/content.css       早于页面绘制生效的右栏首帧保护样式
-styles/popup.css         弹窗样式
-images/                  插件图标
+manifest.json               MV3 清单：storage 权限，匹配 x.com / twitter.com
+scripts/timeline-bridge.js  在页面 MAIN world 中于 document_start 运行，为 Unread count 捕获 Following 请求
+scripts/settings.js         设置模型、默认值、规范化逻辑和 X 元素选择器
+scripts/content.js          应用显示规则、切换时间轴、处理顶部栏和侧栏行为
+scripts/unread.js           维护未读边界和 100 条上限，并渲染未读徽标
+styles/content.css          在首帧绘制前生效的样式，避免隐藏内容闪现
+popup.html, scripts/popup.js, styles/popup.css   设置弹窗
+docs/                       README 用图（不打进扩展包）
+tests/                      HTML fixture 和 Playwright 回归测试脚本
 ```
 
-## 权限说明
+设置统一保存在 `chrome.storage.sync` 的 `betterXSettings` 键下。内容脚本监听存储变化，因此已打开的页面无需刷新即可更新。
 
-插件仅申请 `storage` 权限，用于保存设置。内容脚本只在 `x.com` 和 `twitter.com` 上运行，不收集、不上传任何数据。
+### 开发约定
 
-## 打包
+- **选择器**：X 元素选择器统一放在 `scripts/settings.js`。尽量同时提供 `data-testid` 选择器和 `href` 或结构上的备用选择器，避免 X 改动一处就导致功能失效。
+- **设置 ID**：不要修改已有的设置 ID。例如 **Chat / Messages** 仍使用 `messages`，以便升级后保留用户的设置。
+- **新增设置**：在 `DEFAULT_SETTINGS` 中添加默认值，并在规范化逻辑中处理该设置。
+- **新增文件**：需要随扩展发布的新文件要加入 `scripts/package.sh` 的文件列表，打包脚本只包含列出的文件。
+- **界面文案**：弹窗文案使用英文，开关以它控制的元素命名。
+- **测试**：修复回归问题时，在 `tests/` 中补充对应的 fixture 场景。
 
-在项目目录执行：
+### 运行测试
+
+测试是基于本地 HTML fixture 的 [Playwright CLI](https://github.com/microsoft/playwright-cli) 脚本。fixture 模拟 X 的页面结构，并加载真实的内容脚本。
+
+```bash
+# 1. 在仓库根目录启动本地服务。
+python3 -m http.server 8765
+
+# 2. 在另一个终端中打开 fixture 页面。
+npx --package @playwright/cli playwright-cli open http://localhost:8765/tests/x-web-fixture.html
+
+# 3. 运行测试脚本。每个脚本会输出通过的检查项，失败时抛出错误。
+npx --package @playwright/cli playwright-cli run-code --filename tests/x-web-compatibility.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/unread-zoom-layout.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-scroll-controls.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-tab-switching.js
+
+# 4. 关闭浏览器。
+npx --package @playwright/cli playwright-cli close
+```
+
+fixture 无法覆盖 X 的所有变化，提交 PR 前请再到 [x.com](https://x.com) 上实际验证一遍。
+
+### 打包
 
 ```bash
 ./scripts/package.sh
 ```
 
-压缩包会输出到 `dist/better-x-v0.18.24.zip`。
+脚本按 `manifest.json` 中的版本号生成 `dist/better-x-v<version>.zip`，可直接上传到 Chrome 应用商店。
+
+## 支持
+
+Better X 由 [@masoncaiws](https://x.com/masoncaiws) 开发和维护。如果它让你的 X 体验变好了，欢迎在[应用商店留下评价](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd)，或给仓库点个 Star。
+
+Better X 与 X Corp. 无关联，也未获其认可。
+
+## 许可证
+
+Better X 基于 [MIT 许可证](LICENSE) 开源。

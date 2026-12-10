@@ -1,88 +1,201 @@
-# Better X - Control Panel for Twitter
+<div align="center">
 
-[简体中文](README.zh-CN.md)
+<img src="images/icon-128.png" width="96" height="96" alt="Better X icon">
 
-A lightweight Chrome Manifest V3 extension that reduces distractions on the web version of X.
+# Better X
 
-[View the source on GitHub](https://github.com/caiwenshuo/Better-X)
+**A calmer, more focused X.** Hide the algorithmic feed, sidebar clutter, and distracting UI on x.com. Every change is a toggle.
 
-## Features in v0.18.24
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/libefbadfaooliicphbjhapddegkkejd?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd)
+[![Users](https://img.shields.io/chrome-web-store/users/libefbadfaooliicphbjhapddegkkejd)](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd)
+![Manifest V3](https://img.shields.io/badge/manifest-v3-blue)
+![Permissions: storage only](https://img.shields.io/badge/permissions-storage%20only-brightgreen)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
-- Supports the redesigned X Home timeline, sidebar, and post components, and restores the unread count on Following. Your left navigation settings also apply when you open a post.
-- Use the master switch to pause or resume all page adjustments while keeping your individual preferences.
-- Hide the For You timeline and switch to Following automatically when needed.
-- **Custom lists** under **Home Timeline** controls pinned custom list tabs independently of **For You**. Hiding the active list switches you to Following. Turning the setting back on restores the list tabs.
-- **Following dropdown** controls the arrow and sorting menu on the Following tab. Turn it off to keep both hidden even on hover. You can still switch to Following from another timeline.
-- When Following is the only visible tab, its title is centered across the full tab bar regardless of the space reserved for the **Manage timelines** button.
-- When Following is the only visible tab, the left and right pagination arrows are hidden so they cannot be mistaken for back buttons on hover.
-- With custom lists visible, the pagination arrows appear only when the tabs overflow. Better X recalculates the layout on resize and keeps the arrows hidden when all tabs fit, even if X enables them on hover.
-- Hide the Home timeline composer, including the avatar, input field, toolbar, and Post button.
-- Show or hide the **Manage timelines** (+) button independently of Following tab alignment and header scrolling.
-- **Unread count** displays a muted gray count badge labeled **Unread** next to the X logo. When the sidebar enters its narrow layout, such as at 110% browser zoom or on a smaller viewport, the badge stacks below the logo and moves the navigation down to keep the icons and feed clear. The wider layout restores the badge to its original position. On first use, the 101st post sets a local boundary that yields up to 100 unread posts. After that, the counter shows the exact count when it finds the previous read boundary and shows `100+` when it reaches 100 posts before finding it. Each post is marked as read as soon as it enters the viewport. The count updates immediately and progress is saved locally. Use **Mark all as read** from the badge menu to clear the count.
-- Returning to Home from a post restores the last unread count even if X rebuilds the sidebar account area later.
-- Turning off **Unread count** or disabling Better X stops the timeline bridge from parsing responses or fetching more pages. The bridge keeps only the Following request template, which contains no response data. Updates to the unread badge are excluded from page-wide rescans to keep Home responsive.
-- Enable **Unread count** on an open X tab to initialize the counter from the saved Following request template without reloading or getting stuck on the `…` placeholder.
-- The unread counter maps repost wrapper IDs to the original post IDs shown on the page. Each post is counted as read only when it enters the viewport.
-- The unread counter excludes `promoted-tweet` entries from timeline responses, including ads removed by an ad blocker before rendering.
-- The sticky Home timeline header hides as you scroll down and reappears as you scroll up or return to the top.
-- When switching between Following and a custom list, the header stays visible while X restores the saved scroll position. Automatic hiding resumes the next time you scroll.
-- Show or hide Explore, Follow suggestions, Notifications, Chat / Messages, Calls, Grok, Premium, Money, Bookmarks, History, Communities, Lists, Creator Studio, Articles, Jobs, Profile, and More independently in the left navigation.
-- **Notification dot only**, under **Notifications** in **Left Navigation**, is off by default. When enabled, it replaces the unread number on the bell with a small dot that uses X's theme colors and outline.
-- Calls, Money, History, and Creator Studio have individual toggles that work when X moves an item from **More** into the main navigation after a zoom or window height change. The same destinations remain available in **More**.
-- By default, the left navigation shows icons and hides the Post button. Hovering over the sidebar or moving keyboard focus into it reveals the labels and Post button. Zooming into X's narrow sidebar layout keeps the navigation icons visible.
-- The account area at the lower left shows the account menu's ellipsis, centered with the navigation icons.
-- All left navigation settings scroll with the extension popup as one list.
-- Each toggle shows its setting name in a compact row.
-- The extension interface is in English.
-- **Post Cards** controls whether account handles (such as `@dhh`), verification badges, organization affiliation badges, the Ask Grok button, and the Share button appear. These settings also apply to supported elements in quoted posts.
-- The extension icon uses two adhesive bandages crossed into an X on a black rounded square. Gray and white layers, center pads, and perforations stay recognizable at Chrome toolbar sizes.
-- **Contact the Developer** at the bottom of the popup opens the developer's X profile, `@masoncaiws`. **Source code on GitHub** below it opens the project repository.
-- Hide the search bar, What's happening, Who to follow, and the floating Grok and Chat buttons independently.
-- The right sidebar's Terms, Privacy, Cookies, and Accessibility links and their empty space are hidden by default.
-- Right sidebar settings take effect before the sidebar first appears, preventing placeholders for hidden sections from flashing during a page load.
-- Settings use `chrome.storage.sync` to sync across devices signed in to the same Chrome account.
-- Setting changes take effect immediately on X tabs that are already open.
-- The visibility toggles use the names of the elements they control. On shows the element, and off hides it.
+[Install](#installation) · [Features](#features) · [Privacy](#privacy) · [Contributing](#contributing) · [License](#license) · [Report a bug](https://github.com/caiwenshuo/Better-X/issues) · [简体中文](README.zh-CN.md)
 
-Better X hides For You, the Home composer, all five right sidebar and floating controls, and account handles, verification badges, affiliation badges, and Ask Grok on post cards by default. Custom lists, the Following dropdown, Manage timelines, and Share are visible. Unread count and Notification dot only are off.
+<img src="docs/before-after.png" width="800" alt="X Home before and after Better X: the For You tab, composer, trends, follow suggestions, and most sidebar entries are removed">
 
-The left navigation hides Explore, Follow suggestions, Grok, Premium, Communities, Articles, and Jobs. Notifications, Chat / Messages, Calls, Money, Bookmarks, History, Lists, Creator Studio, Profile, and More are visible. New navigation items start visible, and upgrades preserve your saved navigation choices. A fresh install and **Restore defaults** both use these settings.
+</div>
 
-## Install locally
+---
 
-1. Open `chrome://extensions/`.
-2. Turn on **Developer mode** in the top right.
-3. Click **Load unpacked**.
-4. Select the `Better-X` project folder.
-5. Open or refresh `https://x.com/home`, then click the extension icon in the Chrome toolbar to adjust your settings.
+## Why Better X?
 
-After changing the extension code, click **Reload** for Better X on `chrome://extensions/`, then refresh any open X tabs. This loads the updated content scripts along with the popup.
+X's web app keeps adding surfaces built to hold your attention: an algorithmic **For You** feed, trend cards, follow suggestions, Grok, Premium upsells, and a growing list of badges. Better X lets you remove them so the chronological **Following** feed is what remains.
 
-## Project structure
+- **Following by default.** Better X hides For You and switches you to Following when X changes your timeline.
+- **Granular control.** More than 30 toggles, grouped the same way as X's layout.
+- **Instant.** Changes apply right away on open X tabs, and the right sidebar rules apply before the first paint, so hidden content doesn't flash on load.
+- **Private.** The extension requests only the `storage` permission, includes no analytics, and connects to no servers.
+- **Lightweight.** It uses plain JavaScript and CSS, with no build step or runtime dependencies.
+
+## Features
+
+Settings are grouped in the popup by the part of X they control. **On shows an element, and off hides it.**
+
+### Home Timeline
+
+| Setting | What it does |
+| --- | --- |
+| For You | The algorithmic timeline. When it's off, Better X keeps you on Following. |
+| Custom lists | List tabs pinned to Home. If you hide the active list, Better X switches you to Following. |
+| Following dropdown | The sort arrow and menu on the Following tab. |
+| Post composer | The "What's happening?" box at the top of Home. |
+| Manage timelines | The **+** button in the tab bar. |
+| Unread count | A muted **Unread** badge next to the X logo that counts Following posts you haven't seen yet, up to `100+`. Posts are marked as read when they scroll into view. Promoted posts aren't counted, and the badge menu includes **Mark all as read**. |
+
+Better X also cleans up the timeline header without any settings:
+
+- The sticky header hides when you scroll down and reappears when you scroll up.
+- When Following is the only tab left, it's centered and the pagination arrows are hidden.
+
+### Left Navigation
+
+- Show or hide Explore, Follow suggestions, Notifications, Chat / Messages, Calls, Grok, Premium, Money, Bookmarks, History, Communities, Lists, Creator Studio, Articles, Jobs, Profile, and More individually.
+- **Notification dot only** replaces the unread number on the bell with a small dot.
+- The sidebar shows icons only. Labels and the Post button appear when you hover over the sidebar or move keyboard focus into it.
+- These settings also apply on post detail pages and in X's narrow sidebar layout, such as at 110% browser zoom.
+
+### Right Sidebar
+
+- Show or hide the search bar, What's happening, Who to follow, and the floating Grok and Chat buttons.
+- The footer links (Terms, Privacy, Cookies, and so on) are always hidden.
+
+### Post Cards
+
+- Show or hide `@handles`, verified badges, affiliation badges, the **Ask Grok** button, and the **Share** button. These settings also apply to quoted posts.
+
+### General
+
+- The master switch pauses all changes and keeps your preferences.
+- Settings sync across devices through `chrome.storage.sync`.
+- **Restore defaults** resets everything to the defaults below.
+
+<details>
+<summary><b>Default settings</b></summary>
+
+| Area | Hidden by default | Visible by default |
+| --- | --- | --- |
+| Home Timeline | For You, post composer | Custom lists, Following dropdown, Manage timelines |
+| Left Navigation | Explore, Follow suggestions, Grok, Premium, Communities, Articles, Jobs | Notifications, Chat / Messages, Calls, Money, Bookmarks, History, Lists, Creator Studio, Profile, More |
+| Right Sidebar | Search bar, What's happening, Who to follow, Grok button, Chat button | None |
+| Post Cards | `@handle`, verified badge, affiliation badge, Ask Grok | Share |
+| Optional | | Unread count and Notification dot only are **off** |
+
+Navigation items added in future releases start visible, and upgrades keep your existing choices.
+
+</details>
+
+## Installation
+
+### Chrome Web Store (recommended)
+
+Install Better X from the [Chrome Web Store](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd). It works in Chrome and other Chromium browsers that support Chrome Web Store extensions, such as Edge, Brave, and Arc.
+
+### From source
+
+1. Clone the repository.
+
+   ```bash
+   git clone https://github.com/caiwenshuo/Better-X.git
+   ```
+
+2. Open `chrome://extensions/` and turn on **Developer mode**.
+3. Click **Load unpacked** and select the `Better-X` folder.
+4. Open [x.com/home](https://x.com/home), then click the Better X toolbar icon to adjust your settings.
+
+## Privacy
+
+Better X doesn't collect or transmit any personal data.
+
+- **Permissions.** The extension requests only `storage`, and its content scripts run only on `x.com` and `twitter.com`.
+- **Stored data.** Your preferences are stored in Chrome sync storage. If you turn on **Unread count**, Better X also stores a read-position marker and up to 200 post IDs on your device.
+- **Network.** If you turn on **Unread count**, Better X may request additional pages of your Following timeline **directly from X** to find your last read position. It processes these responses in memory and doesn't save or send them anywhere else.
+
+For details, see [PRIVACY.md](PRIVACY.md).
+
+## Contributing
+
+Bug reports and pull requests are welcome. X changes its markup often, so reports that a feature stopped working are especially useful.
+
+### Reporting a bug
+
+[Open an issue](https://github.com/caiwenshuo/Better-X/issues) and include:
+
+- Your Better X version from `chrome://extensions/`, your browser, and your browser zoom level.
+- The page where the problem happens, such as Home, a post, or a profile.
+- A screenshot, and the relevant elements from DevTools if you can.
+
+### Development setup
+
+You only need Chrome. There's no build step, so you edit the source files and reload the extension.
+
+1. Load the repository as an unpacked extension as described in [From source](#from-source).
+2. After you change code, click **Reload** for Better X on `chrome://extensions/`, **then refresh your X tabs**. If you only reopen the popup, the old content scripts keep running.
+
+### How it works
 
 ```text
-manifest.json              Chrome extension manifest
-popup.html                 Settings popup
-scripts/settings.js        Settings model, defaults, and X element selectors
-scripts/timeline-bridge.js Captures Following pagination in the X page and requests more pages as needed
-scripts/content.js         Page visibility and timeline switching logic
-scripts/unread.js          Unread boundary, 100-post limit, and Following badge
-scripts/popup.js           Settings UI and storage logic
-styles/content.css         Applies right sidebar visibility before the first render
-styles/popup.css           Popup styles
-images/                    Extension icons
+manifest.json               MV3 manifest with storage permission and x.com / twitter.com matches
+scripts/timeline-bridge.js  Runs in the page's MAIN world at document_start and captures the Following request for Unread count
+scripts/settings.js         Settings model, defaults, normalization, and X element selectors
+scripts/content.js          Applies visibility rules, switches timelines, and handles header and sidebar behavior
+scripts/unread.js           Tracks the unread boundary, enforces the 100-post limit, and renders the badge
+styles/content.css          Styles applied before first paint so hidden content doesn't flash
+popup.html, scripts/popup.js, styles/popup.css   Settings popup
+docs/                       README images (not shipped in the extension package)
+tests/                      HTML fixtures and Playwright regression scripts
 ```
 
-## Permissions
+Better X saves settings under a single `betterXSettings` key in `chrome.storage.sync`. Content scripts listen for storage changes, so open tabs update without a reload.
 
-Better X requests only the `storage` permission to save your preferences. Its content scripts run only on `x.com` and `twitter.com`. The extension collects and uploads no data.
+### Guidelines
 
-## Package the extension
+- **Selectors.** Add X element selectors to `scripts/settings.js`. Provide both a `data-testid` selector and an `href` or structural fallback when possible, so a single X change doesn't break a feature.
+- **Setting IDs.** Keep existing setting IDs. For example, `messages` still backs **Chat / Messages** so upgrades keep users' settings.
+- **New settings.** Add a default to `DEFAULT_SETTINGS` and handle the setting in the normalization logic.
+- **New files.** Add new shipped files to the list in `scripts/package.sh`. The script includes only the files listed there.
+- **UI text.** Write popup labels in English and name the element a toggle controls.
+- **Tests.** When you fix a regression, add a matching fixture scenario to `tests/`.
 
-Run the packaging script from the project directory.
+### Running tests
+
+The tests are [Playwright CLI](https://github.com/microsoft/playwright-cli) scripts that run against local HTML fixtures. The fixtures simulate X's markup and load the real content scripts.
+
+```bash
+# 1. Serve the repository root.
+python3 -m http.server 8765
+
+# 2. In another terminal, open a fixture page.
+npx --package @playwright/cli playwright-cli open http://localhost:8765/tests/x-web-fixture.html
+
+# 3. Run one or more test scripts. Each script prints the checks that passed or throws an error.
+npx --package @playwright/cli playwright-cli run-code --filename tests/x-web-compatibility.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/unread-zoom-layout.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-scroll-controls.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-tab-switching.js
+
+# 4. Close the browser.
+npx --package @playwright/cli playwright-cli close
+```
+
+Fixtures can't reproduce every X change, so also check your change on [x.com](https://x.com) before you open a PR.
+
+### Packaging
 
 ```bash
 ./scripts/package.sh
 ```
 
-The archive is written to `dist/better-x-v0.18.24.zip`.
+This writes `dist/better-x-v<version>.zip` using the version in `manifest.json`. The archive is ready to upload to the Chrome Web Store.
+
+## Support
+
+Better X is built and maintained by [@masoncaiws](https://x.com/masoncaiws). If it makes X better for you, please consider [leaving a review](https://chromewebstore.google.com/detail/better-x-control-panel-fo/libefbadfaooliicphbjhapddegkkejd) or starring the repository.
+
+Better X isn't affiliated with or endorsed by X Corp.
+
+## License
+
+Better X is released under the [MIT License](LICENSE).
