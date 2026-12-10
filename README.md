@@ -6,7 +6,7 @@ A lightweight Chrome Manifest V3 extension that reduces distractions on the web 
 
 [View the source on GitHub](https://github.com/caiwenshuo/Better-X)
 
-## Features in v0.18.23
+## Features in v0.18.24
 
 - Supports the redesigned X Home timeline, sidebar, and post components, and restores the unread count on Following. Your left navigation settings also apply when you open a post.
 - Use the master switch to pause or resume all page adjustments while keeping your individual preferences.
@@ -36,7 +36,7 @@ A lightweight Chrome Manifest V3 extension that reduces distractions on the web 
 - The extension interface is in English.
 - **Post Cards** controls whether account handles (such as `@dhh`), verification badges, organization affiliation badges, the Ask Grok button, and the Share button appear. These settings also apply to supported elements in quoted posts.
 - The extension icon uses two adhesive bandages crossed into an X on a black rounded square. Gray and white layers, center pads, and perforations stay recognizable at Chrome toolbar sizes.
-- **Contact the Developer** at the bottom of the popup opens the developer's X profile, `@masoncaiws`.
+- **Contact the Developer** at the bottom of the popup opens the developer's X profile, `@masoncaiws`. **Source code on GitHub** below it opens the project repository.
 - Hide the search bar, What's happening, Who to follow, and the floating Grok and Chat buttons independently.
 - The right sidebar's Terms, Privacy, Cookies, and Accessibility links and their empty space are hidden by default.
 - Right sidebar settings take effect before the sidebar first appears, preventing placeholders for hidden sections from flashing during a page load.
@@ -85,4 +85,4 @@ Run the packaging script from the project directory.
 ./scripts/package.sh
 ```
 
-The archive is written to `dist/better-x-v0.18.23.zip`.
+The archive is written to `dist/better-x-v0.18.24.zip`.
