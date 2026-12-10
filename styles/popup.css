@@ -211,7 +211,7 @@ h2 {
   overflow: visible;
 }
 
-.contact-link {
+.project-link {
   display: flex;
   min-height: 66px;
   align-items: center;
@@ -222,16 +222,20 @@ h2 {
   transition: background-color 120ms ease;
 }
 
-.contact-link:hover {
+.project-link + .project-link {
+  border-top: 1px solid #eff3f4;
+}
+
+.project-link:hover {
   background: #f7f9f9;
 }
 
-.contact-link:focus-visible {
+.project-link:focus-visible {
   outline: 3px solid rgb(29 155 240 / 28%);
   outline-offset: -3px;
 }
 
-.contact-link__icon {
+.project-link__icon {
   display: grid;
   width: 36px;
   height: 36px;
@@ -242,26 +246,26 @@ h2 {
   background: #0f1419;
 }
 
-.contact-link__icon svg {
+.project-link__icon svg {
   width: 20px;
   height: 20px;
   fill: currentColor;
 }
 
-.contact-link__copy {
+.project-link__copy {
   display: grid;
   min-width: 0;
   flex: 1 1 auto;
   gap: 3px;
 }
 
-.contact-link__handle {
+.project-link__detail {
   color: #536471;
   font-size: 12px;
   line-height: 1.2;
 }
 
-.contact-link__arrow {
+.project-link__arrow {
   width: 18px;
   height: 18px;
   flex: 0 0 18px;
