@@ -29,8 +29,7 @@
   const MENU_CLASS = "better-x-unread-menu";
   const MENU_OPTION_CLASS = "better-x-unread-menu-option";
   const SIDEBAR_SELECTOR = `:is([role="banner"], ${settingsModel.WEB_RAIL_SELECTOR})`;
-  // 新版外层的 data-href 就是该条时间线卡片的链接。限定列表项直属卡片，排除内部引用帖。
-  const TIMELINE_POST_SELECTOR = 'article[data-testid="tweet"], li[data-index] > [role="link"][data-href*="/status/"] > article';
+  const TIMELINE_POST_SELECTOR = settingsModel.TIMELINE_POST_SELECTOR;
   const NEXT_PAGE_DELAY = 180;
   const MAX_STORED_READ_IDS = 200;
 

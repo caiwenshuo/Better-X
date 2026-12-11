@@ -8,6 +8,14 @@
   const WEB_RAIL_SELECTOR = `div:has(> * > ${WEB_LOGO_LINK_SELECTOR}):has(> div > nav)`;
   const WEB_NAVIGATION_SELECTOR = `${WEB_RAIL_SELECTOR} > div > nav`;
   const WEB_RAIL_LOGO_SELECTOR = `${WEB_RAIL_SELECTOR} > * > ${WEB_LOGO_LINK_SELECTOR}`;
+  // 新版 X 把帖子外层的 role 从 link 改成 article，串帖还在列表项内多套了一层容器。
+  // 继续观察实际帖子正文所在的 article，并排除嵌在其他 article 内的引用卡片，
+  // 避免用户只看见引用时，就把时间轴中单独出现的原帖误记为已读。
+  const TIMELINE_POST_SELECTOR = [
+    'article[data-testid="tweet"]',
+    'li[data-index] > [role="link"][data-href*="/status/"] > article',
+    'li[data-index] [role="article"][data-href*="/status/"] > article:not(article *)'
+  ].join(", ");
 
   // Intent：同时保留 data-testid 与固定 href 两类选择器。
   // X 偶尔会更换其中一种属性，两条识别路径可以降低界面更新后功能失效的概率。
@@ -281,6 +289,7 @@
     WEB_RAIL_SELECTOR,
     WEB_NAVIGATION_SELECTOR,
     WEB_RAIL_LOGO_SELECTOR,
+    TIMELINE_POST_SELECTOR,
     NAV_ITEMS,
     RIGHT_ITEMS,
     POST_ITEMS,

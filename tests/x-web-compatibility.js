@@ -27,7 +27,8 @@ async (page) => {
   const unread = page.locator(".better-x-unread-badge");
   const waitForUnread = (count) => page.waitForFunction(
     (expected) => document.querySelector(".better-x-unread-count")?.textContent === expected,
-    count
+    count,
+    { timeout: 5000 }
   );
 
   assert(await following.getAttribute("aria-selected") === "true", "必须按新版标签标识从推荐切回关注");
@@ -108,6 +109,8 @@ async (page) => {
     "未读关闭时仅记录模板，不解析或分页");
   await apply({ showUnreadCount: true });
   await waitForUnread("2");
+  // 115 同时是首屏里的引用帖和后续时间轴条目。只有后者作为独立卡片可见时才算已读。
+  await page.waitForFunction(() => readState.readPostIds.join(",") === "120");
   const timeline = await page.evaluate(() => ({
     requests: timelineRequests,
     pages: timelinePages.map((page) => page.entryIds)
@@ -142,5 +145,9 @@ async (page) => {
   await waitForUnread("2");
   assert(await page.evaluate(() => JSON.stringify(timelineRequests.map((request) => request.cursor))) === '[null,"page-2"]',
     "Relay 读取原响应时仍应捕获首屏，且无需重发首屏请求");
+  await page.locator("#repost").scrollIntoViewIfNeeded();
+  await waitForUnread("1");
+  await page.locator("#legacy-post").scrollIntoViewIfNeeded();
+  await waitForUnread("0");
   return { passed: ["新版首页开关与布局", "列表与详情间左栏一致", "左右侧栏与浮窗", "帖子及引用帖", "未读分页、扣减与窄侧栏", "暂停恢复原样"] };
 }
