@@ -36,12 +36,17 @@
       };
       let readState = { lastReadId: "110", readPostIds: [] };
       const storageListeners = [];
+      const applyFixtureReadState = (newValue) => {
+        const oldValue = readState;
+        readState = newValue;
+        storageListeners.forEach((listener) => listener({ betterXUnreadState: { oldValue, newValue } }, "local"));
+      };
       chrome.storage = {
         sync: { get: (_defaults, callback) => queueMicrotask(() => callback({ betterXSettings: settings })) },
         local: {
           get: (_defaults, callback) => queueMicrotask(() => callback({ betterXUnreadState: readState })),
           set: ({ betterXUnreadState }, callback) => {
-            readState = betterXUnreadState;
+            applyFixtureReadState(betterXUnreadState);
             if (callback) queueMicrotask(callback);
           }
         },

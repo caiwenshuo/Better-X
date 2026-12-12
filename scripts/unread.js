@@ -612,7 +612,7 @@
     session.capped = false;
     session.incomplete = false;
     stopPaging();
-    renderBadge(session.remainingCount, false);
+    renderReadingProgress();
   }
 
   function finishAtLimit() {
@@ -622,9 +622,10 @@
     session.done = true;
     session.capped = true;
     session.incomplete = false;
-    session.cappedDisplayCount = UNREAD_LIMIT;
+    // 最后一页可能整批超过上限。固定超出部分，让之后每读一条都能从 100+ 开始扣减。
+    session.cappedOverflow = session.unreadIds.size - UNREAD_LIMIT;
     stopPaging();
-    renderBadge(`${UNREAD_LIMIT}+`, false);
+    renderReadingProgress();
   }
 
   function finishWithLowerBound() {
@@ -660,10 +661,7 @@
       window.dispatchEvent(new CustomEvent(NEXT_EVENT, {
         detail: {
           cursor,
-          remaining: Math.max(
-            1,
-            UNREAD_LIMIT - Math.min(session.remainingCount, UNREAD_LIMIT)
-          )
+          remaining: Math.max(1, UNREAD_LIMIT - session.unreadIds.size)
         }
       }));
     }, NEXT_PAGE_DELAY);
@@ -713,13 +711,15 @@
     session = {
       markerId: lastReadId,
       newestId: firstId,
-      remainingCount: 0,
+      // seenIds 保留分页去重和首次边界所需的完整顺序。未读数只取剩余 ID 集合的大小，
+      // 同一条回复在本页、重复串帖和其他标签页里出现多少次都只能扣减一次。
+      unreadIds: new Set(),
       seenIds: new Set(),
       requestedCursors: new Set(),
       done: false,
       cancelled: false,
       capped: false,
-      cappedDisplayCount: null,
+      cappedOverflow: 0,
       incomplete: false,
       isFirstRun: !lastReadId
     };
@@ -756,7 +756,7 @@
       if (!session.seenIds.has(id)) {
         session.seenIds.add(id);
         if (!readPostIds.has(id)) {
-          session.remainingCount += 1;
+          session.unreadIds.add(id);
         }
       }
     }
@@ -778,7 +778,7 @@
       return;
     }
 
-    if (!session.isFirstRun && session.remainingCount >= UNREAD_LIMIT) {
+    if (!session.isFirstRun && session.unreadIds.size >= UNREAD_LIMIT) {
       finishAtLimit();
       return;
     }
@@ -818,24 +818,20 @@
     }
 
     if (session.capped) {
-      renderBadge(`${Math.max(0, session.cappedDisplayCount)}+`, false);
+      renderBadge(`${Math.max(0, session.unreadIds.size - session.cappedOverflow)}+`, false);
       return;
     }
-    renderBadge(Math.max(0, session.remainingCount), false);
+    renderBadge(session.unreadIds.size, false);
   }
 
   function markPostRead(id) {
-    if (!session || session.cancelled || !session.seenIds.has(id) || readPostIds.has(id)) {
+    if (!session || session.cancelled || !session.unreadIds.delete(id)) {
       return;
     }
 
     // Intent：逐条记录页面真正展示的主推文 ID。转推 ID 已在 timeline-bridge.js 中映射为
     // 页面 permalink 使用的原推文 ID，因此这里不再需要任何“按最深位置补齐”的间接修正。
     readPostIds.add(id);
-    session.remainingCount = Math.max(0, session.remainingCount - 1);
-    if (session.capped && Number.isFinite(session.cappedDisplayCount)) {
-      session.cappedDisplayCount = Math.max(0, session.cappedDisplayCount - 1);
-    }
     scheduleReadStateWrite();
     renderReadingProgress();
   }
@@ -927,22 +923,22 @@
     }
   }
 
+  function stopReadSession() {
+    session.cancelled = true;
+    session.done = true;
+    stopPaging();
+  }
+
   function handleMarkAllRead(event) {
     event.preventDefault();
     event.stopPropagation();
     closeReadMenu();
 
-    if (!session?.newestId) {
-      return;
+    if (session?.newestId) {
+      const readId = session.newestId;
+      stopReadSession();
+      saveLastReadId(readId, () => renderBadge(0, false));
     }
-
-    const readId = session.newestId;
-    session.cancelled = true;
-    session.done = true;
-    stopPaging();
-    saveLastReadId(readId, () => {
-      renderBadge(0, false);
-    });
   }
 
   function refreshFeature() {
@@ -980,6 +976,41 @@
     window.dispatchEvent(new CustomEvent(START_EVENT));
   }
 
+  function syncReadState({ oldValue, newValue }) {
+    const nextMarker = normalizeId(newValue?.lastReadId);
+    const nextReadIds = normalizeReadIds(newValue?.readPostIds);
+    if (nextMarker !== lastReadId) {
+      window.clearTimeout(persistReadStateTimer);
+      persistReadStateTimer = null;
+    } else if (persistReadStateTimer !== null) {
+      // 本页会延迟 120ms 保存。期间另一页写入时，只合并本页尚未保存的增量，
+      // 避免覆盖刚读到的回复，也避免把已从 200 条存储上限中淘汰的旧记录加回来。
+      const savedIds = normalizeReadIds(oldValue?.readPostIds);
+      readPostIds.forEach((id) => {
+        if (!savedIds.has(id)) nextReadIds.add(id);
+      });
+    }
+    lastReadId = nextMarker;
+    readPostIds = nextReadIds;
+
+    if (!session || session.cancelled) {
+      return;
+    }
+    if (lastReadId && lastReadId === session.newestId) {
+      // 另一页对相同的时间轴顶部执行了“全部已读”。
+      stopReadSession();
+      renderBadge(0, false);
+      return;
+    }
+
+    // 同步已读 ID 时一并更新当前数字。只更新内存，不回写 storage，避免多页互相触发。
+    const before = session.unreadIds.size;
+    readPostIds.forEach((id) => session.unreadIds.delete(id));
+    if (session.unreadIds.size !== before) {
+      renderReadingProgress();
+    }
+  }
+
   function handleStorageChange(changes, areaName) {
     if (areaName === "sync" && changes[settingsModel.STORAGE_KEY]) {
       settings = settingsModel.normalizeSettings(changes[settingsModel.STORAGE_KEY].newValue);
@@ -988,9 +1019,7 @@
     }
 
     if (areaName === "local" && changes[READ_STATE_KEY]) {
-      const nextState = changes[READ_STATE_KEY].newValue;
-      lastReadId = normalizeId(nextState?.lastReadId);
-      readPostIds = normalizeReadIds(nextState?.readPostIds);
+      syncReadState(changes[READ_STATE_KEY]);
     }
   }
 
@@ -1027,7 +1056,10 @@
       return;
     }
 
-    tweetVisibilityObserver = new IntersectionObserver(handleTweetVisibility, { threshold: 0 });
+    // 卡片刚好贴住视口边缘时，Chrome 可以报告 isIntersecting=true、相交面积为 0。
+    // 若阈值也为 0，过滤掉这次通知后，继续滚入可能再无通知。用极小的正阈值区分
+    // 贴边和真正露出，哪怕只滚入一个像素也能记为已读，无需每帧扫描整个时间轴。
+    tweetVisibilityObserver = new IntersectionObserver(handleTweetVisibility, { threshold: Number.EPSILON });
 
     observer = new MutationObserver((records) => {
       const externalRecords = records.filter((record) => {

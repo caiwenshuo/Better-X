@@ -25,6 +25,7 @@ async (page) => {
   }, pathname);
   const following = page.locator('[data-pinned-timeline="following"]');
   const unread = page.locator(".better-x-unread-badge");
+  const unreadCount = unread.locator(".better-x-unread-count");
   const waitForUnread = (count) => page.waitForFunction(
     (expected) => document.querySelector(".better-x-unread-count")?.textContent === expected,
     count,
@@ -149,5 +150,61 @@ async (page) => {
   await waitForUnread("1");
   await page.locator("#legacy-post").scrollIntoViewIfNeeded();
   await waitForUnread("0");
-  return { passed: ["新版首页开关与布局", "列表与详情间左栏一致", "左右侧栏与浮窗", "帖子及引用帖", "未读分页、扣减与窄侧栏", "暂停恢复原样"] };
+
+  // 同一条原帖在两个串帖中重复出现，每条回复都应按自己的可见区域单独计数。
+  await page.goto(fixture.href);
+  await waitForUnread("2");
+  await page.evaluate(() => {
+    for (const reply of document.querySelectorAll("#repost, #legacy-post")) {
+      const card = reply.parentElement;
+      card.setAttribute("role", "article");
+      const parent = card.cloneNode(false);
+      parent.dataset.href = "/writer/status/120";
+      parent.append(document.createElement("article"));
+      card.before(parent);
+    }
+  });
+  await page.locator("#repost").scrollIntoViewIfNeeded();
+  await waitForUnread("1");
+  await page.locator("#legacy-post").evaluate(async (reply) => {
+    // 留出一帧让浏览器送出相交面积为零的通知。随后仅滚动，不修改 DOM 触发补扫。
+    window.scrollBy(0, reply.getBoundingClientRect().top - innerHeight);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert(await page.locator("#legacy-post").evaluate((reply) => reply.getBoundingClientRect().top === innerHeight),
+    "最后一条回复应恰好贴住视口下沿");
+  assert(await unreadCount.textContent() === "1", "仅露出重复的原帖时回复仍应未读");
+  await page.evaluate(() => window.scrollBy(0, 1));
+  await waitForUnread("0");
+  await page.waitForFunction(() => readState.readPostIds.join(",") === "120,118,115");
+
+  // 另一个标签页读完最后一条时，本页应同步数字，随后再滚到同一条也不能重复扣减。
+  await page.goto(fixture.href);
+  await waitForUnread("2");
+  await page.waitForFunction(() => readState.readPostIds.join(",") === "120");
+  await page.evaluate(() => applyFixtureReadState({ ...readState, readPostIds: ["120", "118"] }));
+  await waitForUnread("1");
+  await page.locator("#repost").scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert(await unreadCount.textContent() === "1", "已在其他标签页读过的帖子不能重复扣减");
+  await page.evaluate(() => applyFixtureReadState({ ...readState, readPostIds: ["120", "118", "115"] }));
+  await waitForUnread("0");
+
+  // 在本页的延迟写入前收到另一页的记录，两页刚读过的内容都要保留。
+  await page.goto(fixture.href);
+  await waitForUnread("2");
+  await page.waitForFunction(() => readState.readPostIds.join(",") === "120");
+  await page.evaluate(() => {
+    document.getElementById("repost").scrollIntoView({ block: "center" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    applyFixtureReadState({ ...readState, readPostIds: ["120", "115"] });
+  });
+  await waitForUnread("0");
+  await page.waitForFunction(() => readState.readPostIds.join(",") === "120,115,118");
+  return {
+    passed: [
+      "新版首页开关与布局", "列表与详情间左栏一致", "左右侧栏与浮窗", "帖子及引用帖",
+      "未读分页、扣减与窄侧栏", "重复原帖与视口边缘的回复", "跨标签页已读同步与合并", "暂停恢复原样"
+    ]
+  };
 }
