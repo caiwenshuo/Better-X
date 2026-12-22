@@ -28,6 +28,10 @@
   const MENU_ID = "better-x-unread-menu";
   const MENU_CLASS = "better-x-unread-menu";
   const MENU_OPTION_CLASS = "better-x-unread-menu-option";
+  const JUMP_STATUS_CLASS = "better-x-unread-jump-status";
+  const JUMP_STEP_MS = 60;
+  const JUMP_STALL_MS = 5000;
+  const JUMP_TIMEOUT_MS = 30000;
   const SIDEBAR_SELECTOR = `:is([role="banner"], ${settingsModel.WEB_RAIL_SELECTOR})`;
   const TIMELINE_POST_SELECTOR = settingsModel.TIMELINE_POST_SELECTOR;
   const NEXT_PAGE_DELAY = 180;
@@ -53,6 +57,7 @@
   let cachedInlineBadgeWidth = null;
   let cachedInlineBadgeValue = null;
   let openReadMenu = null;
+  let unreadJump = null;
   let badgeValue = "…";
   let badgeLoading = true;
   let lastInitialPageId = null;
@@ -216,10 +221,30 @@
         cursor: pointer;
       }
 
-      .${MENU_OPTION_CLASS}:hover,
+      .${MENU_OPTION_CLASS}:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      .${MENU_OPTION_CLASS}:enabled:hover,
       .${MENU_OPTION_CLASS}:focus-visible {
         outline: none;
         background: rgba(29, 155, 240, 0.12);
+      }
+
+      .${JUMP_STATUS_CLASS} {
+        position: fixed;
+        z-index: 2147483647;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%);
+        padding: 10px 16px;
+        border-radius: 12px;
+        background: rgb(15, 20, 25);
+        color: white;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+        font: 600 14px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        pointer-events: none;
       }
     `;
     (document.head || document.documentElement).append(style);
@@ -490,6 +515,9 @@
     badgeValue = String(value);
     badgeLoading = loading;
     getBadge();
+    if (openReadMenu) {
+      updateReadMenu();
+    }
   }
 
   function closeReadMenu({ restoreFocus = false } = {}) {
@@ -533,6 +561,28 @@
     )}px`;
   }
 
+  function canJumpToUnread() {
+    return isFeatureActive() && session?.done && !session.cancelled && !session.incomplete
+      && session.unreadIds.size > 0
+      && settingsModel.findHomeTimeline()?.followingTab?.getAttribute("aria-selected") === "true";
+  }
+
+  function updateReadMenu() {
+    const { jump, markAll } = openReadMenu;
+    jump.disabled = !canJumpToUnread();
+    markAll.disabled = !session?.newestId || session.cancelled;
+  }
+
+  function createMenuOption(label, handler) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = MENU_OPTION_CLASS;
+    option.setAttribute("role", "menuitem");
+    option.textContent = label;
+    option.addEventListener("click", handler);
+    return option;
+  }
+
   function showReadMenu(badge) {
     closeReadMenu();
 
@@ -541,13 +591,9 @@
     menu.className = MENU_CLASS;
     menu.setAttribute("role", "menu");
 
-    const option = document.createElement("button");
-    option.type = "button";
-    option.className = MENU_OPTION_CLASS;
-    option.setAttribute("role", "menuitem");
-    option.textContent = "Mark all as read";
-    option.addEventListener("click", handleMarkAllRead);
-    menu.append(option);
+    const jump = createMenuOption("Jump to next unread", handleJumpToUnread);
+    const markAll = createMenuOption("Mark all as read", handleMarkAllRead);
+    menu.append(jump, markAll);
     document.body.append(menu);
 
     // 跟随 X 当前主题，而不是假设操作系统主题与 X 的浅色/深色设置一致。
@@ -557,10 +603,11 @@
     }
     menu.style.color = bodyStyle.color;
 
-    openReadMenu = { badge, menu };
+    openReadMenu = { badge, menu, jump, markAll };
+    updateReadMenu();
     badge.setAttribute("aria-expanded", "true");
     positionReadMenu();
-    option.focus();
+    (jump.disabled ? markAll : jump).focus();
   }
 
   function toggleReadMenu(event) {
@@ -589,6 +636,10 @@
     if (event.key === "Escape" && openReadMenu) {
       event.preventDefault();
       closeReadMenu({ restoreFocus: true });
+    } else if (openReadMenu?.menu.contains(event.target) && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+      event.preventDefault();
+      const { jump, markAll } = openReadMenu;
+      (document.activeElement === jump ? markAll : jump).focus();
     }
   }
 
@@ -704,6 +755,7 @@
   }
 
   function startSession(page) {
+    stopUnreadJump();
     clearNextPageTimer();
     window.dispatchEvent(new CustomEvent(STOP_EVENT));
 
@@ -812,6 +864,157 @@
     return normalizeId(href.match(/\/status\/(\d+)/)?.[1]);
   }
 
+  function mountedPosts() {
+    const posts = [];
+    document.querySelector("main")?.querySelectorAll(TIMELINE_POST_SELECTOR).forEach((article) => {
+      const id = extractArticlePostId(article);
+      if (!id) return;
+      const rect = article.getBoundingClientRect();
+      if (rect.height > 0 && rect.width > 0 && rect.right > 0 && rect.left < window.innerWidth) {
+        posts.push({ id, article, rect });
+      }
+    });
+    return posts;
+  }
+
+  function stopUnreadJump() {
+    if (!unreadJump) return;
+    clearTimeout(unreadJump.timer);
+    unreadJump.controller.abort();
+    unreadJump.status.remove();
+    unreadJump = null;
+    // 自动定位时的相交通知也可能在停止后才派发。丢弃途中记录，
+    // 只按停止后的实际视口补扫，保留用户跳过的未读内容和原有已读边界。
+    tweetVisibilityObserver?.takeRecords();
+    scheduleVisibleArticleScan();
+  }
+
+  function failUnreadJump() {
+    const { status } = unreadJump;
+    stopUnreadJump();
+    status.textContent = "Couldn’t find the unread post. Try again.";
+    document.body.append(status);
+    window.setTimeout(() => status.remove(), 3000);
+  }
+
+  function advanceUnreadJump() {
+    const jump = unreadJump;
+    if (!jump) return;
+    if (!canJumpToUnread() || !session.unreadIds.has(jump.id) || document.hidden) {
+      stopUnreadJump();
+      return;
+    }
+
+    const now = performance.now();
+    if (Math.abs(window.scrollY - jump.lastY) >= 1) {
+      jump.lastY = window.scrollY;
+      jump.movedAt = now;
+    }
+    if (now - jump.movedAt >= JUMP_STALL_MS || now - jump.startedAt >= JUMP_TIMEOUT_MS) {
+      failUnreadJump();
+      return;
+    }
+
+    // X 的虚拟列表会移除屏外帖子，还会复用 article。每步按主帖 ID 重新匹配，
+    // 不缓存节点、不用 data-index 估计目标位置（串帖一行可能对应多个 ID）。
+    const posts = mountedPosts();
+    const target = posts.find((post) => post.id === jump.id);
+    if (target) {
+      // 给向上跳转时重新出现的吸顶栏留白。滚动后等虚拟列表重绘，再核实
+      // 目标仍在视口内并高亮新节点，避免把刚刚回收的旧节点当作落点。
+      const offset = Math.min(88, window.innerHeight / 4);
+      if (!jump.aligning || target.rect.top < 0 || target.rect.top >= window.innerHeight) {
+        jump.aligning = true;
+        window.scrollBy({ top: target.rect.top - offset, behavior: "instant" });
+        jump.timer = window.setTimeout(advanceUnreadJump, JUMP_STEP_MS);
+        return;
+      }
+      stopUnreadJump();
+      target.article.animate(
+        [{ backgroundColor: "rgba(29, 155, 240, 0.18)" }, { backgroundColor: "transparent" }],
+        { duration: 1500, easing: "ease-out" }
+      );
+      return;
+    }
+    jump.aligning = false;
+
+    // 分页追加内容时浏览器的滚动锚定可能直接把视口推到下一页末尾。
+    // 根据本批卡片中顺序最接近目标的 ID 校正方向。重复原帖可能离当前区间很远，
+    // 不能只比较第一张卡片；若目标已被删除，也不能在缺口两侧无限来回滚动。
+    let nearest = null;
+    for (const { id } of posts) {
+      if (!jump.order.has(id)) continue;
+      const delta = jump.order.get(jump.id) - jump.order.get(id);
+      if (nearest === null || Math.abs(delta) < Math.abs(nearest)) nearest = delta;
+    }
+    if (nearest !== null && Math.sign(nearest) !== jump.direction) {
+      jump.direction = Math.sign(nearest);
+      jump.reversals += 1;
+    }
+    if (jump.reversals > 2) {
+      failUnreadJump();
+      return;
+    }
+
+    // 优先利用 X 已经预渲染的范围快速前进，保留一部分重叠以免越过未挂载的目标。
+    // 到分页边缘时小步滚动等待 X 自己加载，不重发接口请求。
+    const height = window.innerHeight;
+    const available = jump.direction > 0
+      ? (posts.at(-1)?.rect.bottom ?? height) - height
+      : -(posts[0]?.rect.top ?? 0);
+    const step = Math.min(3 * height, Math.max(0.8 * height, available));
+    window.scrollBy({ top: jump.direction * step, behavior: "instant" });
+    jump.timer = window.setTimeout(advanceUnreadJump, JUMP_STEP_MS);
+  }
+
+  function handleJumpToUnread(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    closeReadMenu({ restoreFocus: true });
+    if (unreadJump || !canJumpToUnread()) return;
+
+    // 转帖、串帖和置顶帖使数字 ID 的大小不能代表展示顺序。沿用 Following 响应
+    // 的去重顺序，优先找当前视口下方的下一条，只剩上方未读时回到最近一条。
+    const order = new Map(Array.from(session.seenIds, (id, index) => [id, index]));
+    if (session.markerId) order.set(session.markerId, order.size);
+    const posts = mountedPosts();
+    const above = posts.filter(({ id, rect }) => order.has(id) && rect.top < window.innerHeight);
+    const current = above.length ? Math.max(...above.map(({ id }) => order.get(id)))
+      : (window.scrollY > 0 ? order.size : -1);
+    const pending = Array.from(session.unreadIds);
+    const next = pending.find((id) => order.get(id) > current);
+
+    document.querySelector(`.${JUMP_STATUS_CLASS}`)?.remove();
+    const status = document.createElement("div");
+    status.className = JUMP_STATUS_CLASS;
+    status.setAttribute("role", "status");
+    status.textContent = "Finding unread post… Press Esc to cancel.";
+    const controller = new AbortController();
+    const now = performance.now();
+    unreadJump = {
+      id: next ?? pending.at(-1),
+      order,
+      direction: next ? 1 : -1,
+      reversals: 0,
+      aligning: false,
+      lastY: window.scrollY,
+      movedAt: now,
+      startedAt: now,
+      status,
+      controller
+    };
+    // 已挂载的目标几乎可以立刻定位，仅较长的查找需要显示取消提示。
+    window.setTimeout(() => {
+      if (!controller.signal.aborted) document.body.append(status);
+    }, 300);
+    // 监听用户意图而非 scroll 事件，后者也会被插件自己的瞬时滚动触发。
+    for (const type of ["wheel", "touchstart", "pointerdown", "keydown", "pagehide"]) {
+      window.addEventListener(type, stopUnreadJump, { capture: true, passive: true, signal: controller.signal });
+    }
+    document.addEventListener("visibilitychange", stopUnreadJump, { signal: controller.signal });
+    advanceUnreadJump();
+  }
+
   function renderReadingProgress() {
     if (!session?.done || session.incomplete) {
       return;
@@ -837,7 +1040,7 @@
   }
 
   function handleTweetVisibility(entries) {
-    if (!isFeatureActive() || document.visibilityState !== "visible") {
+    if (unreadJump || !isFeatureActive() || document.visibilityState !== "visible") {
       return;
     }
 
@@ -924,6 +1127,7 @@
   }
 
   function stopReadSession() {
+    stopUnreadJump();
     session.cancelled = true;
     session.done = true;
     stopPaging();
@@ -942,6 +1146,7 @@
   }
 
   function refreshFeature() {
+    stopUnreadJump();
     // Intent：MAIN world 的请求桥接无法直接读取 chrome.storage。
     // 由隔离环境在设置变化时明确启停，确保未读功能关闭后不再解析或克隆 X 的时间轴响应。
     window.dispatchEvent(new CustomEvent(
@@ -1024,7 +1229,7 @@
   }
 
   function markCurrentlyVisibleArticles() {
-    if (!isFeatureActive() || document.visibilityState !== "visible") {
+    if (unreadJump || !isFeatureActive() || document.visibilityState !== "visible") {
       return;
     }
 

@@ -43,7 +43,9 @@ X 网页版不断加入各种抢注意力的内容：算法推荐的“为你推
 | Following dropdown | Following 标签上的排序箭头和菜单。 |
 | Post composer | 主页顶部的发帖框。 |
 | Manage timelines | 标签栏右侧的 **+** 按钮。 |
-| Unread count | 在 X Logo 旁显示一个低调的 **Unread** 徽标，统计 Following 中尚未看过的帖子，最多显示 `100+`。帖子进入可视区域即计为已读，推广帖子不计入，徽标菜单中可选择 **Mark all as read**。 |
+| Unread count | X Logo 旁的 **Unread** 徽标统计“正在关注”里尚未看过的帖子，最多显示 `100+`，不计推广帖。点击徽标可选择 **Jump to next unread**（跳转到下一条未读）或 **Mark all as read**（全部已读）。 |
+
+在“正在关注”中，**Jump to next unread** 优先查找当前位置下方的未读帖。如果未读帖都在上方，就回到最近的一条。按 **Esc** 或手动滚动可停止跳转。自动跳转只把停下时屏幕内的帖子计为已读，手动滚动时帖子一进入屏幕就计为已读。
 
 此外，Better X 会自动整理时间轴顶部，无需设置：
 
@@ -172,6 +174,7 @@ npx --package @playwright/cli playwright-cli open http://localhost:8765/tests/x-
 
 # 3. 运行测试脚本。每个脚本会输出通过的检查项，失败时抛出错误。
 npx --package @playwright/cli playwright-cli run-code --filename tests/x-web-compatibility.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/unread-jump.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/unread-zoom-layout.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-scroll-controls.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-tab-switching.js

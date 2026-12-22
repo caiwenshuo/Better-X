@@ -7,6 +7,7 @@
     return;
   }
 
+  const { findHomeTimeline } = settingsModel;
   const STYLE_ID = "better-x-styles";
   const HIDDEN_TIMELINE_CLASS = "better-x-hidden-timeline";
   const HIDDEN_FOLLOWING_DROPDOWN_ATTRIBUTE = "data-better-x-hide-following-dropdown";
@@ -206,34 +207,6 @@
       NOTIFICATION_DOT_ONLY_CLASS,
       settings.enabled && settings.notificationDotOnly
     );
-  }
-
-  function findHomeTimeline() {
-    if (location.pathname !== "/home") {
-      return null;
-    }
-
-    let legacyTimeline = null;
-    const tabLists = document.querySelectorAll('main [role="tablist"]');
-    for (const tabList of tabLists) {
-      const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'))
-        .filter((tab) => tab.closest('[role="tablist"]') === tabList);
-
-      // 新版原生标签提供固定的时间线标识。按标识定位，避免改序或原生取消固定后误隐藏关注或清单。
-      const forYouTab = tabs.find((tab) => tab.dataset.pinnedTimeline === "for-you");
-      const followingTab = tabs.find((tab) => tab.dataset.pinnedTimeline === "following");
-      if (forYouTab || followingTab) {
-        const customTabs = tabs.filter((tab) => tab !== forYouTab && tab !== followingTab);
-        return { tabList, tabs, forYouTab, followingTab, customTabs };
-      }
-
-      // 旧版主页的首个标签为 For You，第二个标签为 Following，后面是固定的自定义列表。
-      if (!legacyTimeline && tabs.length >= 2) {
-        legacyTimeline = { tabList, tabs, forYouTab: tabs[0], followingTab: tabs[1], customTabs: tabs.slice(2) };
-      }
-    }
-
-    return legacyTimeline;
   }
 
   function findHomeTimelineHeader(tabList = findHomeTimeline()?.tabList) {

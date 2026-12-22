@@ -17,6 +17,35 @@
     'li[data-index] [role="article"][data-href*="/status/"] > article:not(article *)'
   ].join(", ");
 
+  // 隐藏时间轴和跳转未读必须认出同一个 Following 标签，避免在自定义清单中滚动。
+  function findHomeTimeline() {
+    if (location.pathname !== "/home") {
+      return null;
+    }
+
+    let legacyTimeline = null;
+    const tabLists = document.querySelectorAll('main [role="tablist"]');
+    for (const tabList of tabLists) {
+      const tabs = Array.from(tabList.querySelectorAll('[role="tab"]'))
+        .filter((tab) => tab.closest('[role="tablist"]') === tabList);
+
+      // 新版原生标签提供固定的时间线标识。按标识定位，避免改序或原生取消固定后误隐藏关注或清单。
+      const forYouTab = tabs.find((tab) => tab.dataset.pinnedTimeline === "for-you");
+      const followingTab = tabs.find((tab) => tab.dataset.pinnedTimeline === "following");
+      if (forYouTab || followingTab) {
+        const customTabs = tabs.filter((tab) => tab !== forYouTab && tab !== followingTab);
+        return { tabList, tabs, forYouTab, followingTab, customTabs };
+      }
+
+      // 旧版主页的首个标签为 For You，第二个标签为 Following，后面是固定的自定义列表。
+      if (!legacyTimeline && tabs.length >= 2) {
+        legacyTimeline = { tabList, tabs, forYouTab: tabs[0], followingTab: tabs[1], customTabs: tabs.slice(2) };
+      }
+    }
+
+    return legacyTimeline;
+  }
+
   // Intent：同时保留 data-testid 与固定 href 两类选择器。
   // X 偶尔会更换其中一种属性，两条识别路径可以降低界面更新后功能失效的概率。
   const NAV_ITEMS = Object.freeze([
@@ -290,6 +319,7 @@
     WEB_NAVIGATION_SELECTOR,
     WEB_RAIL_LOGO_SELECTOR,
     TIMELINE_POST_SELECTOR,
+    findHomeTimeline,
     NAV_ITEMS,
     RIGHT_ITEMS,
     POST_ITEMS,

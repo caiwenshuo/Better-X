@@ -43,7 +43,9 @@ Settings are grouped in the popup by the part of X they control. **On shows an e
 | Following dropdown | The sort arrow and menu on the Following tab. |
 | Post composer | The "What's happening?" box at the top of Home. |
 | Manage timelines | The **+** button in the tab bar. |
-| Unread count | A muted **Unread** badge next to the X logo that counts Following posts you haven't seen yet, up to `100+`. Posts are marked as read when they scroll into view. Promoted posts aren't counted, and the badge menu includes **Mark all as read**. |
+| Unread count | The **Unread** badge next to the X logo counts unseen Following posts up to `100+`, excluding promoted posts. Open the badge menu to **Jump to next unread** or **Mark all as read**. |
+
+On Following, **Jump to next unread** looks below your current position first. If all remaining unread posts are above you, it jumps back to the nearest one. Press **Esc** or scroll manually to stop. Only posts visible where you land count as read during a jump. When you scroll manually, posts count as read as soon as they enter the viewport.
 
 Better X also cleans up the timeline header without any settings:
 
@@ -172,6 +174,7 @@ npx --package @playwright/cli playwright-cli open http://localhost:8765/tests/x-
 
 # 3. Run one or more test scripts. Each script prints the checks that passed or throws an error.
 npx --package @playwright/cli playwright-cli run-code --filename tests/x-web-compatibility.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/unread-jump.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/unread-zoom-layout.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-scroll-controls.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-tab-switching.js
