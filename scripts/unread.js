@@ -28,8 +28,8 @@
   const MENU_ID = "better-x-unread-menu";
   const MENU_CLASS = "better-x-unread-menu";
   const MENU_OPTION_CLASS = "better-x-unread-menu-option";
-  const JUMP_STATUS_CLASS = "better-x-unread-jump-status";
   const JUMP_STEP_MS = 60;
+  const JUMP_GAP_MS = 300;
   const JUMP_STALL_MS = 5000;
   const JUMP_TIMEOUT_MS = 30000;
   const SIDEBAR_SELECTOR = `:is([role="banner"], ${settingsModel.WEB_RAIL_SELECTOR})`;
@@ -230,21 +230,6 @@
       .${MENU_OPTION_CLASS}:focus-visible {
         outline: none;
         background: rgba(29, 155, 240, 0.12);
-      }
-
-      .${JUMP_STATUS_CLASS} {
-        position: fixed;
-        z-index: 2147483647;
-        left: 50%;
-        bottom: 24px;
-        transform: translateX(-50%);
-        padding: 10px 16px;
-        border-radius: 12px;
-        background: rgb(15, 20, 25);
-        color: white;
-        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
-        font: 600 14px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        pointer-events: none;
       }
     `;
     (document.head || document.documentElement).append(style);
@@ -881,20 +866,36 @@
     if (!unreadJump) return;
     clearTimeout(unreadJump.timer);
     unreadJump.controller.abort();
-    unreadJump.status.remove();
     unreadJump = null;
     // 自动定位时的相交通知也可能在停止后才派发。丢弃途中记录，
-    // 只按停止后的实际视口补扫，保留用户跳过的未读内容和原有已读边界。
+    // 只按停止后的实际视口补扫，避免把滚动途中经过的帖子误记为已读。
     tweetVisibilityObserver?.takeRecords();
     scheduleVisibleArticleScan();
   }
 
-  function failUnreadJump() {
-    const { status } = unreadJump;
-    stopUnreadJump();
-    status.textContent = "Couldn’t find the unread post. Try again.";
-    document.body.append(status);
-    window.setTimeout(() => status.remove(), 3000);
+  function selectUnreadJumpTarget(jump) {
+    // 一次点击始终从原视口按序找。查找途中可能已经滚过下一条未读，
+    // 若按临时视口重新选，就会漏掉它。每次从当前集合选，排除其他标签页刚读过的帖子。
+    const pending = Array.from(session.unreadIds);
+    const next = pending.find((id) => jump.order.get(id) > jump.current);
+    jump.id = next ?? pending.at(-1);
+    jump.direction = next ? 1 : -1;
+    jump.reversals = 0;
+    jump.aligning = false;
+    jump.gap = null;
+    jump.lastY = window.scrollY;
+    jump.movedAt = performance.now();
+  }
+
+  function skipMissingUnread(jump) {
+    // 只有定位失败的目标按单条已读持久化。沿用同一次跳转和取消监听，
+    // 中间不恢复可见性扫描，也不推进“全部已读”边界。
+    markPostRead(jump.id);
+    if (!session.unreadIds.size) {
+      stopUnreadJump();
+      return;
+    }
+    selectUnreadJumpTarget(jump);
   }
 
   function advanceUnreadJump() {
@@ -910,23 +911,39 @@
       jump.lastY = window.scrollY;
       jump.movedAt = now;
     }
-    if (now - jump.movedAt >= JUMP_STALL_MS || now - jump.startedAt >= JUMP_TIMEOUT_MS) {
-      failUnreadJump();
+    // 整次点击共享超时上限。持续滚动超时只能说明查找太久，不能据此清空剩余未读。
+    if (now - jump.startedAt >= JUMP_TIMEOUT_MS) {
+      stopUnreadJump();
       return;
     }
+
+    // 等待重绘、切换候选和滚动共用一个计时器，停止时由 stopUnreadJump 统一取消。
+    jump.timer = window.setTimeout(advanceUnreadJump, JUMP_STEP_MS);
 
     // X 的虚拟列表会移除屏外帖子，还会复用 article。每步按主帖 ID 重新匹配，
     // 不缓存节点、不用 data-index 估计目标位置（串帖一行可能对应多个 ID）。
     const posts = mountedPosts();
+    const stalled = now - jump.movedAt >= JUMP_STALL_MS;
+    if (!posts.length) {
+      // 虚拟列表可能正在整批重建。没有任何可参照的卡片时等待重绘，
+      // 超时也只取消本次跳转，避免把整页未加载误判成连续删帖。
+      jump.gap = null;
+      if (stalled) stopUnreadJump();
+      return;
+    }
     const target = posts.find((post) => post.id === jump.id);
     if (target) {
+      jump.gap = null;
       // 给向上跳转时重新出现的吸顶栏留白。滚动后等虚拟列表重绘，再核实
       // 目标仍在视口内并高亮新节点，避免把刚刚回收的旧节点当作落点。
       const offset = Math.min(88, window.innerHeight / 4);
       if (!jump.aligning || target.rect.top < 0 || target.rect.top >= window.innerHeight) {
+        if (jump.aligning && stalled) {
+          stopUnreadJump();
+          return;
+        }
         jump.aligning = true;
         window.scrollBy({ top: target.rect.top - offset, behavior: "instant" });
-        jump.timer = window.setTimeout(advanceUnreadJump, JUMP_STEP_MS);
         return;
       }
       stopUnreadJump();
@@ -941,18 +958,40 @@
     // 分页追加内容时浏览器的滚动锚定可能直接把视口推到下一页末尾。
     // 根据本批卡片中顺序最接近目标的 ID 校正方向。重复原帖可能离当前区间很远，
     // 不能只比较第一张卡片；若目标已被删除，也不能在缺口两侧无限来回滚动。
+    const position = jump.order.get(jump.id);
     let nearest = null;
+    let previous = null;
+    let gap = null;
     for (const { id } of posts) {
-      if (!jump.order.has(id)) continue;
-      const delta = jump.order.get(jump.id) - jump.order.get(id);
+      const index = jump.order.get(id);
+      if (index === undefined) continue;
+      const delta = position - index;
       if (nearest === null || Math.abs(delta) < Math.abs(nearest)) nearest = delta;
+      // 目标两侧已经按顺序渲染，且至少一侧紧邻目标时，先原地复查，避免在缺口两侧反复滚动。
+      // X 可能分批挂载同一串帖，只有同一对相邻卡片持续夹着缺口时才跳过。
+      if (previous !== null && previous < position && position < index
+        && (previous === position - 1 || index === position + 1)) {
+        gap = { before: previous, after: index };
+        break;
+      }
+      previous = index;
     }
+    if (gap) {
+      if (jump.gap?.before !== gap.before || jump.gap?.after !== gap.after) {
+        jump.gap = { ...gap, since: now };
+      }
+      if (now - jump.gap.since >= JUMP_GAP_MS) {
+        skipMissingUnread(jump);
+      }
+      return;
+    }
+    jump.gap = null;
     if (nearest !== null && Math.sign(nearest) !== jump.direction) {
       jump.direction = Math.sign(nearest);
       jump.reversals += 1;
     }
-    if (jump.reversals > 2) {
-      failUnreadJump();
+    if (jump.reversals > 2 || stalled) {
+      skipMissingUnread(jump);
       return;
     }
 
@@ -960,11 +999,10 @@
     // 到分页边缘时小步滚动等待 X 自己加载，不重发接口请求。
     const height = window.innerHeight;
     const available = jump.direction > 0
-      ? (posts.at(-1)?.rect.bottom ?? height) - height
-      : -(posts[0]?.rect.top ?? 0);
+      ? posts.at(-1).rect.bottom - height
+      : -posts[0].rect.top;
     const step = Math.min(3 * height, Math.max(0.8 * height, available));
     window.scrollBy({ top: jump.direction * step, behavior: "instant" });
-    jump.timer = window.setTimeout(advanceUnreadJump, JUMP_STEP_MS);
   }
 
   function handleJumpToUnread(event) {
@@ -981,32 +1019,9 @@
     const above = posts.filter(({ id, rect }) => order.has(id) && rect.top < window.innerHeight);
     const current = above.length ? Math.max(...above.map(({ id }) => order.get(id)))
       : (window.scrollY > 0 ? order.size : -1);
-    const pending = Array.from(session.unreadIds);
-    const next = pending.find((id) => order.get(id) > current);
-
-    document.querySelector(`.${JUMP_STATUS_CLASS}`)?.remove();
-    const status = document.createElement("div");
-    status.className = JUMP_STATUS_CLASS;
-    status.setAttribute("role", "status");
-    status.textContent = "Finding unread post… Press Esc to cancel.";
     const controller = new AbortController();
-    const now = performance.now();
-    unreadJump = {
-      id: next ?? pending.at(-1),
-      order,
-      direction: next ? 1 : -1,
-      reversals: 0,
-      aligning: false,
-      lastY: window.scrollY,
-      movedAt: now,
-      startedAt: now,
-      status,
-      controller
-    };
-    // 已挂载的目标几乎可以立刻定位，仅较长的查找需要显示取消提示。
-    window.setTimeout(() => {
-      if (!controller.signal.aborted) document.body.append(status);
-    }, 300);
+    unreadJump = { order, current, controller, startedAt: performance.now() };
+    selectUnreadJumpTarget(unreadJump);
     // 监听用户意图而非 scroll 事件，后者也会被插件自己的瞬时滚动触发。
     for (const type of ["wheel", "touchstart", "pointerdown", "keydown", "pagehide"]) {
       window.addEventListener(type, stopUnreadJump, { capture: true, passive: true, signal: controller.signal });
@@ -1032,8 +1047,7 @@
       return;
     }
 
-    // Intent：逐条记录页面真正展示的主推文 ID。转推 ID 已在 timeline-bridge.js 中映射为
-    // 页面 permalink 使用的原推文 ID，因此这里不再需要任何“按最深位置补齐”的间接修正。
+    // 可见帖和跳转时确认缺失的目标共用逐条已读记录，重放时间轴或跨标签页同步时都只扣一次。
     readPostIds.add(id);
     scheduleReadStateWrite();
     renderReadingProgress();

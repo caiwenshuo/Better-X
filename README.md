@@ -45,7 +45,7 @@ Settings are grouped in the popup by the part of X they control. **On shows an e
 | Manage timelines | The **+** button in the tab bar. |
 | Unread count | The **Unread** badge next to the X logo counts unseen Following posts up to `100+`, excluding promoted posts. Open the badge menu to **Jump to next unread** or **Mark all as read**. |
 
-On Following, **Jump to next unread** looks below your current position first. If all remaining unread posts are above you, it jumps back to the nearest one. Press **Esc** or scroll manually to stop. Only posts visible where you land count as read during a jump. When you scroll manually, posts count as read as soon as they enter the viewport.
+On Following, **Jump to next unread** looks below your current position first. If all remaining unread posts are above you, it jumps back to the nearest one. Press **Esc** or scroll manually to stop. Posts you scroll past during a jump stay unread. Posts in view when you land count as read. When you scroll manually, posts count as read as soon as they enter the viewport.
 
 Better X also cleans up the timeline header without any settings:
 

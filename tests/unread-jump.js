@@ -4,7 +4,6 @@ async (page) => {
   const fixture = new URL("/tests/x-web-fixture.html?unreadOnLoad=1", page.url());
   const badge = page.locator(".better-x-unread-badge");
   const jump = page.getByRole("menuitem", { name: "Jump to next unread" });
-  const status = page.locator(".better-x-unread-jump-status");
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
   };
@@ -20,6 +19,17 @@ async (page) => {
   const go = async () => {
     await badge.click();
     await jump.click();
+  };
+  const startLongJump = async () => {
+    const start = await page.evaluate(() => scrollY);
+    await go();
+    await page.waitForFunction((from) => scrollY > from, start);
+  };
+  const assertStopped = async () => {
+    // 跨过分页延迟和缺口复查时间，直接确认取消后没有残留滚动。
+    const stopped = await page.evaluate(() => scrollY);
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 450)));
+    assert(await page.evaluate(() => scrollY) === stopped, "取消后仍有残留滚动");
   };
   const atTarget = async (selector) => {
     const rect = await page.locator(selector).boundingBox();
@@ -112,14 +122,9 @@ async (page) => {
   };
 
   await virtualFeed();
-  await go();
-  await status.waitFor({ state: "visible" });
+  await startLongJump();
   await page.keyboard.press("Escape");
-  await status.waitFor({ state: "detached" });
-  const stopped = await page.evaluate(() => scrollY);
-  // 跨过分页延迟和下一轮跳转计时，确保取消后不会继续滚动。
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
-  assert(await page.evaluate(() => scrollY) === stopped, "Esc 后仍有残留滚动");
+  await assertStopped();
   await waitForCount(15);
   await go();
   await waitForCount(14);
@@ -139,25 +144,86 @@ async (page) => {
   assert(await page.evaluate(() => readState.lastReadId === "110"), "逐条跳转读完也不能触发全部已读");
 
   await virtualFeed();
-  await go();
-  await status.waitFor({ state: "visible" });
+  await startLongJump();
+  const beforeWheel = await page.evaluate(() => scrollY);
   await page.mouse.wheel(0, 20);
-  await status.waitFor({ state: "detached", timeout: 1000 });
+  await page.waitForFunction((y) => scrollY !== y, beforeWheel);
+  await assertStopped();
   await waitForCount(15);
-  await go();
-  await status.waitFor({ state: "visible" });
+  await startLongJump();
   await page.evaluate(() => applyFixtureReadState({
     ...readState, readPostIds: [...readState.readPostIds, "10155"]
   }));
-  await status.waitFor({ state: "detached", timeout: 1000 });
+  await assertStopped();
   await waitForCount(14);
-  await go();
-  await status.waitFor({ state: "visible" });
+  await startLongJump();
   await page.evaluate(() => applyFixtureSettings({ showUnreadCount: false }));
-  await status.waitFor({ state: "detached" });
+  await assertStopped();
   assert(await badge.count() === 0, "关闭功能时应停止跳转并移除徽标");
 
-  // 接口返回后目标被删除，不能把引用卡片当作独立原帖，也不能无限向下翻页。
+  // 两个目标在接口中连续出现，页面却都没有渲染。一次点击应直接落在 118，
+  // 已挂载但仍在下方的 115 必须保留未读。记录整个跳转期间的提示，防止短暂闪现。
+  await load();
+  await page.evaluate(() => {
+    window.jumpNotices = [];
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.matches?.('[role="status"], [role="alert"], .better-x-unread-jump-status')) {
+            window.jumpNotices.push(node.textContent);
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    window.replayFollowing = (pageId) => window.dispatchEvent(new CustomEvent("better-x:timeline-page", {
+      detail: { pageId, isInitial: true, entryIds: ["120", "119", "117", "118", "115", "110"] }
+    }));
+    replayFollowing(901);
+  });
+  await waitForCount(4);
+  await go();
+  await waitForCount(1);
+  await atTarget("#repost");
+  await page.waitForFunction(() => readState.readPostIds.includes("118"));
+  assert(await page.evaluate(() => readState.readPostIds.join(",") === "120,119,117,118"
+    && readState.lastReadId === "110" && jumpNotices.length === 0 && timelineRequests.length === 2),
+    "应静默逐条保存缺失目标和落点，不能改变已读边界、发起额外请求或误读后面的帖子");
+  await page.evaluate(() => replayFollowing(902));
+  await waitForCount(1);
+  await go();
+  await waitForCount(0);
+  await atTarget("#legacy-post");
+
+  // 在下方读完后向上回找，缺失的 116 后面应接着找 118。
+  await load();
+  await page.locator("#legacy-post").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForFunction(() => readState.readPostIds.includes("115"));
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("better-x:timeline-page", {
+    detail: { pageId: 903, isInitial: true, entryIds: ["120", "118", "116", "115", "110"] }
+  })));
+  await waitForCount(2);
+  await go();
+  await waitForCount(0);
+  await atTarget("#repost");
+  await page.waitForFunction(() => readState.readPostIds.includes("116"));
+
+  // 目标可能只是比两侧的卡片晚挂载，不能立即跳过，更不能在 Esc 取消时扣减。
+  await load();
+  await page.evaluate(() => {
+    window.delayedRow = document.getElementById("second-row");
+    delayedRow.remove();
+  });
+  await go();
+  await page.keyboard.press("Escape");
+  await assertStopped();
+  await waitForCount(2);
+  await go();
+  await page.evaluate(() => setTimeout(() => document.getElementById("third-row").before(delayedRow), 100));
+  await waitForCount(1);
+  await atTarget("#repost");
+  assert(await page.evaluate(() => !readState.readPostIds.includes("115")), "不能跳过稍后出现的目标");
+
+  // 最后一条缺失，页面只有引用卡片。到达列表末端后应静默收尾，不移动已读边界。
   await load();
   await page.evaluate(() => {
     document.getElementById("third-row").remove();
@@ -165,13 +231,16 @@ async (page) => {
   });
   await waitForCount(1);
   await go();
-  await page.getByRole("status").filter({ hasText: "Couldn’t find" }).waitFor({ timeout: 7000 });
-  await waitForCount(1);
-  assert(await page.evaluate(() => !readState.readPostIds.includes("115")), "找不到目标不能算作已读");
+  await waitForCount(0);
+  await page.waitForFunction(() => readState.readPostIds.includes("115"));
+  assert(await page.evaluate(() => readState.lastReadId === "110"
+    && !document.querySelector('[role="status"], [role="alert"]')), "最后一条跳过后应静默结束");
+  await badge.click();
+  assert(await jump.isDisabled(), "最后一条跳过后不能再次跳转");
 
   return { passed: [
     "键盘跳转、转帖、排除引用", "回找上方漏读、无未读及其他列表禁用",
     "跨 100 屏虚拟列表定位串帖回复并从 15 跳到 0", "Esc、滚轮、跨页已读和关闭功能均可停止",
-    "目标消失时停止并保留未读"
+    "连续缺失时静默记为已读并继续、向上回找、延迟挂载、取消与末尾缺失"
   ] };
 }
