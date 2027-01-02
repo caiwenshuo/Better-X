@@ -25,6 +25,7 @@
     </style>
     <script>
       const unreadOnLoad = new URL(location.href).searchParams.has("unreadOnLoad");
+      const unreadFault = new URL(location.href).searchParams.get("unreadFault");
       history.replaceState({}, "", "/home");
       let settings = {
         hideTimelineManageButton: true,
@@ -35,6 +36,7 @@
         hiddenPostItems: ["accountId", "verifiedBadge", "affiliationBadge", "grokButton", "shareButton"]
       };
       let readState = { lastReadId: "110", readPostIds: [] };
+      let unreadDiagnostic = null;
       const storageListeners = [];
       const applyFixtureReadState = (newValue) => {
         const oldValue = readState;
@@ -45,8 +47,9 @@
         sync: { get: (_defaults, callback) => queueMicrotask(() => callback({ betterXSettings: settings })) },
         local: {
           get: (_defaults, callback) => queueMicrotask(() => callback({ betterXUnreadState: readState })),
-          set: ({ betterXUnreadState }, callback) => {
-            applyFixtureReadState(betterXUnreadState);
+          set: ({ betterXUnreadState, betterXUnreadDiagnostic }, callback) => {
+            if (betterXUnreadState) applyFixtureReadState(betterXUnreadState);
+            if (betterXUnreadDiagnostic) unreadDiagnostic = structuredClone(betterXUnreadDiagnostic);
             if (callback) queueMicrotask(callback);
           }
         },
@@ -59,6 +62,7 @@
 
       const timelineRequests = [];
       const timelinePages = [];
+      let cancelledBackup = false;
       let sortMenuOpens = 0;
       addEventListener("better-x:timeline-page", ({ detail }) => timelinePages.push(detail));
       const timelineURL = new URL("https://api.x.com/graphql/fixture/HomeLatestTimelineQuery");
@@ -71,13 +75,62 @@
         }
       });
       const nativeFetch = fetch;
+      const timelineResponse = (ids, cursor) => {
+        const entries = ids.map((id) => tweet(id));
+        if (cursor) entries.push({ content: { cursor_type: "Bottom", value: cursor } });
+        return Promise.resolve(Response.json({ data: { entries } }));
+      };
       window.fetch = (input, init) => {
         const request = new Request(input, init);
         const url = new URL(request.url);
         if (url.origin !== timelineURL.origin) return nativeFetch(input, init);
 
         const { cursor, enableRanking } = JSON.parse(url.searchParams.get("variables"));
-        timelineRequests.push({ cursor, enableRanking });
+        timelineRequests.push({ cursor, enableRanking, manual: Boolean(init?.signal) });
+        if (cursor && unreadFault) {
+          if (unreadFault === "http") return Promise.resolve(new Response("private body", { status: 429 }));
+          if (unreadFault === "network") return Promise.reject(new TypeError("private URL " + request.url));
+          if (unreadFault === "json") return Promise.resolve(new Response("private invalid JSON"));
+          if (unreadFault === "overlap") {
+            // 复现缓存首屏与 X 当前滚动位置交错的顺序。先让 X 返回第 4 页，再放行扩展的
+            // 第 2 页。第 4 页提前出现的下一页游标必须在走到该位置时仍然可用。
+            if (cursor === "page-2") {
+              const ahead = new URL(request.url);
+              ahead.searchParams.set("variables", JSON.stringify({ cursor: "private-4", enableRanking: true }));
+              return new Promise((resolve) => {
+                addEventListener("better-x:timeline-page", () => resolve(timelineResponse(["119"], "private-3")), { once: true });
+                window.fetch(ahead);
+              });
+            }
+            if (cursor === "private-3") return timelineResponse(["119"], "private-4");
+            if (cursor === "private-4") return timelineResponse(["117"], "private-end");
+            return timelineResponse(["110"]);
+          }
+          if (unreadFault === "self-loop") return timelineResponse(["119"], cursor);
+          if (["duplicate", "native-first", "loop"].includes(unreadFault)) {
+            if (cursor === "private-next") {
+              return unreadFault === "loop" ? timelineResponse(["117"], "page-2") : timelineResponse(["110"]);
+            }
+            if (init?.signal && unreadFault === "native-first") {
+              // X 先到时扩展的请求仍在途。用中止事件验证它已释放，且迟到的异常不会终止下页。
+              return new Promise((_resolve, reject) => {
+                init.signal.addEventListener("abort", () => {
+                  cancelledBackup = true;
+                  reject(new TypeError("private aborted request"));
+                }, { once: true });
+                window.fetch(request.url);
+              });
+            }
+            if (init?.signal) {
+              addEventListener("better-x:timeline-page", () => window.fetch(request.url), { once: true });
+            }
+            return timelineResponse(["9876543210987654321"], "private-next");
+          }
+          return Promise.resolve(Response.json({
+            data: { entries: [tweet("9876543210987654321")] },
+            errors: unreadFault === "missing" ? [{ message: "private message" }] : []
+          }));
+        }
         const promoted = tweet("999");
         promoted.content.content.promoted_metadata = { impression_id: "ad" };
         const entries = cursor

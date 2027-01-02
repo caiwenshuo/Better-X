@@ -36,6 +36,8 @@
   const TIMELINE_POST_SELECTOR = settingsModel.TIMELINE_POST_SELECTOR;
   const NEXT_PAGE_DELAY = 180;
   const MAX_STORED_READ_IDS = 200;
+  const MAX_DIAGNOSTIC_PAGES = 8;
+  const REQUEST_FAILURES = ["http_error", "network_error", "invalid_json", "response_error"];
 
   let settings = settingsModel.normalizeSettings(settingsModel.DEFAULT_SETTINGS);
   let lastReadId = null;
@@ -456,7 +458,6 @@
       badge.setAttribute("aria-haspopup", "menu");
       badge.setAttribute("aria-expanded", "false");
       badge.setAttribute("aria-controls", MENU_ID);
-      badge.title = "Unread actions";
       badge.addEventListener("click", toggleReadMenu);
       const label = document.createElement("span");
       label.className = BADGE_LABEL_CLASS;
@@ -485,12 +486,10 @@
       count.textContent = badgeValue;
     }
     badge.dataset.loading = String(badgeLoading);
-    badge.setAttribute(
-      "aria-label",
-      badgeLoading
-        ? "Calculating unread posts. Open actions."
-        : `${badgeValue} unread posts. Open actions.`
-    );
+    const unavailable = badgeValue === "?";
+    badge.title = unavailable ? "Open Better X and select Diagnostics at the bottom right." : "Unread actions";
+    const label = unavailable ? "Unread count unavailable." : `${badgeValue} unread posts.`;
+    badge.setAttribute("aria-label", `${badgeLoading ? "Calculating unread posts." : label} Open actions.`);
   }
 
   function renderBadge(value, loading = false) {
@@ -664,7 +663,78 @@
     renderReadingProgress();
   }
 
-  function finishWithLowerBound() {
+  function responseInfo(detail) {
+    // MAIN world 的事件也能由网页派发。诊断只接受已知方法和 HTTP 状态码，
+    // 不能把整个 event.detail、请求地址、异常文本或任意字符串写进本地报告。
+    const { method, status } = detail || {};
+    return {
+      method: method === "GET" || method === "POST" ? method : null,
+      status: Number.isInteger(status) && status >= 100 && status <= 599 ? status : null
+    };
+  }
+
+  function tracePage(page, previousSize, ignored = false) {
+    // 用本轮分配的数字代替原始游标。同一页若由 X 和扩展先后返回，from 和 next
+    // 会相同，第二次的 newPosts 通常为 0。这样能把并发重复响应与游标原地打转区分开。
+    // null 表示无游标，0 表示尚未进入本轮分页顺序。忽略的响应只能引用已有序号，
+    // 绝不能为了记日志给它的下一页预留位置，否则会再次造成重复游标误判。
+    const cursors = session.processedCursors;
+    const nextNumber = ignored && page.bottomCursor !== session.expectedCursor ? 0 : cursors.size + 1;
+    session.pages.push({
+      number: ++session.pageCount,
+      elapsedMs: Math.round(performance.now() - session.startedAt),
+      source: page.manual ? "extension" : "x",
+      replayed: page.replayed,
+      ignored,
+      method: page.method,
+      status: page.status,
+      hasGraphQLErrors: page.hasGraphQLErrors,
+      from: page.requestCursor ? cursors.get(page.requestCursor) ?? 0 : null,
+      next: page.bottomCursor ? cursors.get(page.bottomCursor) ?? nextNumber : null,
+      posts: page.entryIds.length,
+      newPosts: session.seenIds.size - previousSize
+    });
+    if (session.pages.length > MAX_DIAGNOSTIC_PAGES) session.pages.shift();
+  }
+
+  function activeTimeline() {
+    const home = settingsModel.findHomeTimeline();
+    const selected = home?.tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
+    if (!selected) return "unknown";
+    if (selected === home.followingTab) return "following";
+    if (selected === home.forYouTab) return "for-you";
+    return "custom";
+  }
+
+  function saveUnreadDiagnostic(reason, failedRequest) {
+    // 只在显示问号时做一次写入，正常浏览与刷新不覆盖故障现场。严禁序列化整个
+    // session：它包含已读位置、帖子 ID 和游标。弹窗可复制的报告只取计数与固定枚举。
+    const report = {
+      at: new Date().toISOString(),
+      reason,
+      timeline: activeTimeline(),
+      failedRequest,
+      elapsedMs: Math.round(performance.now() - session.startedAt),
+      firstRun: session.isFirstRun,
+      seenPosts: session.seenIds.size,
+      unreadSoFar: session.unreadIds.size,
+      pageCount: session.pageCount,
+      pages: session.pages
+    };
+    try {
+      report.version = chrome.runtime?.getManifest?.()?.version ?? null;
+      chrome.storage.local.set({ [settingsModel.UNREAD_DIAGNOSTIC_KEY]: report }, () => {
+        if (chrome.runtime?.lastError) {
+          console.warn("[Better X] Could not save unread diagnostics.");
+        }
+      });
+    } catch {
+      // 扩展更新时旧页面可能已失去 storage 权限，仍保留控制台副本。
+    }
+    console.warn("[Better X] Unread count incomplete", report);
+  }
+
+  function finishIncomplete(reason, failedRequest = null) {
     if (!session) {
       return;
     }
@@ -674,6 +744,7 @@
     // 没有游标或网络失败时不能把当前累计值冒充精确结果，也不退回显示容易误解的“20+”。
     // 只有真正累计到产品阈值时才显示 100+；其他不完整结果统一用问号提示本轮无法确定。
     renderBadge("?", false);
+    saveUnreadDiagnostic(reason, failedRequest);
   }
 
   function requestNextPage(cursor) {
@@ -681,12 +752,17 @@
       return;
     }
 
-    if (!cursor || session.requestedCursors.has(cursor)) {
-      finishWithLowerBound();
+    if (!cursor) {
+      finishIncomplete("missing_cursor");
+      return;
+    }
+    if (session.processedCursors.has(cursor)) {
+      finishIncomplete("repeated_cursor");
       return;
     }
 
-    session.requestedCursors.add(cursor);
+    // 定时补页之前 X 可能先返回该页。此时只登记正在等待的位置，收到并采纳响应后才算处理过。
+    session.expectedCursor = cursor;
     renderBadge("…", true);
     clearNextPageTimer();
     nextPageTimer = window.setTimeout(() => {
@@ -744,15 +820,18 @@
     clearNextPageTimer();
     window.dispatchEvent(new CustomEvent(STOP_EVENT));
 
-    const firstId = page.entryIds[0] || null;
     session = {
       markerId: lastReadId,
-      newestId: firstId,
+      newestId: null,
       // seenIds 保留分页去重和首次边界所需的完整顺序。未读数只取剩余 ID 集合的大小，
       // 同一条回复在本页、重复串帖和其他标签页里出现多少次都只能扣减一次。
       unreadIds: new Set(),
       seenIds: new Set(),
-      requestedCursors: new Set(),
+      expectedCursor: null,
+      processedCursors: new Map(),
+      startedAt: performance.now(),
+      pageCount: 0,
+      pages: [],
       done: false,
       cancelled: false,
       capped: false,
@@ -760,11 +839,6 @@
       incomplete: false,
       isFirstRun: !lastReadId
     };
-
-    if (!firstId) {
-      renderBadge("…", true);
-      return;
-    }
 
     processPage(page);
   }
@@ -774,6 +848,23 @@
       return;
     }
 
+    const previousSize = session.seenIds.size;
+    if (!page.isInitial) {
+      // 重放缓存首屏时，X 可能正在加载用户当前滚动位置的另一页。若这份响应抢先
+      // 参与统计，会错误触发已读边界、100+ 或游标循环。只让当前等待的页推进一次。
+      if (!page.requestCursor || page.requestCursor !== session.expectedCursor) {
+        tracePage(page, previousSize, true);
+        return;
+      }
+      session.processedCursors.set(page.requestCursor, session.processedCursors.size + 1);
+      session.expectedCursor = null;
+      // X 已经给出了所需页面，取消扩展对同一页的延迟任务或在途请求，
+      // 否则旧请求会占住桥接层唯一的请求位置，导致下一页永远发不出去。
+      if (!page.manual) stopPaging();
+    }
+
+    // 首屏可能只包含被过滤的推广内容和翻页游标，继续翻页并在首次见到帖子时记录顶部。
+    if (!session.newestId && page.entryIds.length) session.newestId = page.entryIds[0];
     let markerFound = false;
     for (const id of page.entryIds) {
       if (session.markerId && id === session.markerId) {
@@ -820,11 +911,7 @@
       return;
     }
 
-    if (!page.bottomCursor) {
-      finishWithLowerBound();
-      return;
-    }
-
+    tracePage(page, previousSize);
     requestNextPage(page.bottomCursor);
   }
 
@@ -1101,6 +1188,10 @@
       entryIds,
       bottomCursor: typeof detail.bottomCursor === "string" ? detail.bottomCursor : null,
       requestCursor: typeof detail.requestCursor === "string" ? detail.requestCursor : null,
+      manual: detail.manual === true,
+      replayed: detail.replayed === true,
+      hasGraphQLErrors: detail.hasGraphQLErrors === true,
+      ...responseInfo(detail),
       isInitial: Boolean(detail.isInitial)
     };
   }
@@ -1134,9 +1225,14 @@
     processPage(page);
   }
 
-  function handleTimelineError() {
-    if (session && !session.done && !session.cancelled) {
-      finishWithLowerBound();
+  function handleTimelineError(event) {
+    if (session && !session.done && !session.cancelled && isFeatureActive()) {
+      const detail = event.detail;
+      const reason = detail?.reason;
+      finishIncomplete(REQUEST_FAILURES.includes(reason) ? reason : "request_error", {
+        ...responseInfo(detail),
+        phase: detail?.isInitial === true ? "initial" : "next"
+      });
     }
   }
 

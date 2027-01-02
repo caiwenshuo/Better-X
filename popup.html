@@ -168,7 +168,25 @@
     <footer>
       <button id="restore-defaults" class="text-button" type="button">Restore defaults</button>
       <p id="save-status" class="save-status" role="status" aria-live="polite"></p>
+      <button class="text-button" type="button" popovertarget="unread-diagnostics">Diagnostics</button>
     </footer>
+
+    <section id="unread-diagnostics" class="panel diagnostics" popover="auto" aria-labelledby="diagnostic-heading">
+      <div class="diagnostics__header">
+        <h2 id="diagnostic-heading">Unread diagnostics</h2>
+        <span id="diagnostic-state" role="status">Checking…</span>
+      </div>
+      <p id="diagnostic-reason"></p>
+      <div id="diagnostic-details" hidden>
+        <p id="diagnostic-time"></p>
+        <textarea id="diagnostic-report" rows="5" readonly spellcheck="false" aria-label="Last unread failure report"></textarea>
+        <div class="diagnostics__actions">
+          <button id="copy-diagnostic" class="text-button" type="button">Copy report</button>
+          <button id="clear-diagnostic" class="text-button" type="button">Clear report</button>
+        </div>
+        <p id="diagnostic-status" role="status"></p>
+      </div>
+    </section>
 
     <script src="scripts/settings.js"></script>
     <script src="scripts/popup.js"></script>

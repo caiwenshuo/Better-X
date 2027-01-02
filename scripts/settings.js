@@ -2,6 +2,8 @@
   "use strict";
 
   const STORAGE_KEY = "betterXSettings";
+  // 诊断只在本机保存。独立于同步设置和阅读进度，清除报告不会重置已读位置。
+  const UNREAD_DIAGNOSTIC_KEY = "betterXUnreadDiagnostic";
   // 新版 X 的品牌链接在首页由 div 包裹，在帖子详情页由 h1 包裹。
   // 按品牌链接和导航的相对位置识别同一个左栏，避免站内切换后失去导航过滤和折叠样式。
   const WEB_LOGO_LINK_SELECTOR = 'a[aria-label="X"][href="/home"]';
@@ -315,6 +317,7 @@
 
   globalScope.BetterXSettings = Object.freeze({
     STORAGE_KEY,
+    UNREAD_DIAGNOSTIC_KEY,
     WEB_RAIL_SELECTOR,
     WEB_NAVIGATION_SELECTOR,
     WEB_RAIL_LOGO_SELECTOR,

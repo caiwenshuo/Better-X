@@ -273,10 +273,10 @@ h2 {
 }
 
 footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   padding: 15px 18px 17px;
 }
 
@@ -303,7 +303,7 @@ footer {
 .save-status {
   color: #536471;
   font-size: 11px;
-  text-align: right;
+  text-align: center;
 }
 
 .save-status[data-state="saved"] {
@@ -312,6 +312,61 @@ footer {
 
 .save-status[data-state="error"] {
   color: #f4212e;
+}
+
+/* 报告只在用户点开时浮在页脚上方，避免在已滚到底的弹窗里追加内容后还要继续滚动。 */
+.diagnostics {
+  position: fixed;
+  inset: auto 14px 54px;
+  width: auto;
+  max-height: calc(100vh - 68px);
+  margin: 0;
+  padding: 16px;
+  overflow-y: auto;
+  color: #536471;
+  background: #fff;
+  box-shadow: 0 4px 24px rgb(15 20 25 / 16%);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.diagnostics__header,
+.diagnostics__actions {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.diagnostics h2,
+#diagnostic-reason {
+  color: #0f1419;
+}
+
+#diagnostic-reason {
+  margin-top: 8px;
+}
+
+.diagnostics textarea {
+  display: block;
+  width: 100%;
+  margin: 8px 0 4px;
+  padding: 8px;
+  resize: none;
+  border: 1px solid #cfd9de;
+  border-radius: 8px;
+  background: #f7f9f9;
+  color: #0f1419;
+  font: 11px/1.5 ui-monospace, monospace;
+}
+
+.diagnostics__actions .text-button {
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+#copy-diagnostic {
+  color: #006eb8;
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {

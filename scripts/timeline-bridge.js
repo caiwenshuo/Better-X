@@ -20,7 +20,7 @@
   const originalFetch = window.fetch.bind(window);
   const OriginalXMLHttpRequest = window.XMLHttpRequest;
 
-  let latestRequestTemplate = null;
+  let pagingRequestTemplate = null;
   let initialRequestTemplate = null;
   let lastInitialPage = null;
   let pageSequence = 0;
@@ -274,14 +274,21 @@
     };
   }
 
-  function publishPage(payload, requestMeta, manual) {
+  function publishPage(payload, requestMeta, manual, status) {
     const page = parseTimelinePage(payload, requestMeta, manual);
     if (!page) {
       return;
     }
 
+    // HTTP 200 也可能伴随 GraphQL 局部错误。只标记是否存在错误，绝不传递错误正文或请求头。
+    page.status = status;
+    page.method = requestMeta.method;
+    page.hasGraphQLErrors = Array.isArray(payload.errors) && payload.errors.length > 0;
     if (page.isInitial) {
       lastInitialPage = page;
+      // 缓存首屏和补页模板必须来自同一次请求。X 自行加载的其他位置可能使用
+      // 不同的参数，即使未读统计已忽略那一页，也不能让它覆盖后续补页的模板。
+      pagingRequestTemplate = requestMeta;
     }
     emit(PAGE_EVENT, page);
   }
@@ -306,7 +313,6 @@
         return;
       }
 
-      latestRequestTemplate = requestMeta;
       if (requestMeta.isInitial) {
         initialRequestTemplate = requestMeta;
       }
@@ -322,7 +328,7 @@
       try {
         const payload = await responseCopy.json();
         if (bridgeEnabled) {
-          publishPage(payload, requestMeta, false);
+          publishPage(payload, requestMeta, false, response.status);
         }
       } catch (_error) {
         // X 偶尔会中断或返回非 JSON 响应；不能让计数功能改变页面原请求的结果。
@@ -375,7 +381,6 @@
           isInitial: !variables.cursor,
           requestCursor: typeof variables.cursor === "string" ? variables.cursor : null
         };
-        latestRequestTemplate = requestMeta;
         if (requestMeta.isInitial) {
           initialRequestTemplate = requestMeta;
         }
@@ -386,7 +391,7 @@
               const payload = this.responseType === "json"
                 ? this.response
                 : JSON.parse(this.responseText);
-              publishPage(payload, requestMeta, false);
+              publishPage(payload, requestMeta, false, this.status);
             } catch (_error) {
               // 与 fetch 分支相同，只观察可解析的时间轴响应。
             }
@@ -435,30 +440,20 @@
     };
   }
 
-  async function requestNextPage(cursor, requestedCount) {
-    if (manualRequestController || !latestRequestTemplate) {
-      return;
-    }
-
-    const request = updateRequestVariables(latestRequestTemplate, cursor, requestedCount);
-    const requestMeta = {
-      ...latestRequestTemplate,
-      url: request.url,
-      bodyText: request.body || "",
-      variables: request.variables,
-      isInitial: false,
-      requestCursor: cursor
-    };
+  async function fetchManualPage(requestMeta) {
     const controller = new AbortController();
     manualRequestController = controller;
+    let response;
 
     try {
       // Intent：复用 X 自己刚刚发出的请求模板，而不是硬编码经常变化的 GraphQL query id、
       // features 或鉴权头。使用原始 fetch 可避免我们的观察器把这次手动分页再次当成页面原请求。
-      const response = await originalFetch(request.url, {
-        method: latestRequestTemplate.method,
-        headers: latestRequestTemplate.headers,
-        body: request.body,
+      response = await originalFetch(requestMeta.url, {
+        method: requestMeta.method,
+        headers: requestMeta.headers,
+        body: requestMeta.method === "GET" || requestMeta.method === "HEAD"
+          ? undefined
+          : requestMeta.bodyText || undefined,
         credentials: "include",
         signal: controller.signal
       });
@@ -466,10 +461,22 @@
         throw new Error(`Timeline request failed with ${response.status}`);
       }
       const payload = await response.json();
-      publishPage(payload, requestMeta, true);
+      if (!controller.signal.aborted) {
+        publishPage(payload, requestMeta, true, response.status);
+      }
     } catch (error) {
-      if (error?.name !== "AbortError") {
-        emit(ERROR_EVENT, { message: "Unable to load the next timeline page." });
+      // 切换页面或重开统计会主动中止旧请求。即使浏览器将中止报告为 TypeError，
+      // 也不能让旧请求的异常终止新一轮统计。原始异常可能包含 URL，只传固定类别。
+      if (!controller.signal.aborted && error?.name !== "AbortError") {
+        let reason = "network_error";
+        if (response && !response.ok) reason = "http_error";
+        if (response?.ok) reason = error?.name === "SyntaxError" ? "invalid_json" : "response_error";
+        emit(ERROR_EVENT, {
+          reason,
+          status: response?.status,
+          method: requestMeta.method,
+          isInitial: requestMeta.isInitial
+        });
       }
     } finally {
       if (manualRequestController === controller) {
@@ -478,47 +485,34 @@
     }
   }
 
-  async function requestInitialPage() {
+  function requestNextPage(cursor, requestedCount) {
+    if (manualRequestController || !pagingRequestTemplate) {
+      return;
+    }
+
+    const request = updateRequestVariables(pagingRequestTemplate, cursor, requestedCount);
+    fetchManualPage({
+      ...pagingRequestTemplate,
+      url: request.url,
+      bodyText: request.body || "",
+      variables: request.variables,
+      isInitial: false,
+      requestCursor: cursor
+    });
+  }
+
+  function requestInitialPage() {
     if (manualRequestController || !initialRequestTemplate || lastInitialPage) {
       return;
     }
 
-    const template = initialRequestTemplate;
-    const controller = new AbortController();
-    manualRequestController = controller;
-    // 后续分页必须沿用与这次首屏一致的 query、features 和鉴权头，不能继续使用用户在关闭期间
-    // 可能滚动到的旧分页模板，否则 cursor 虽然正确，响应快照却可能不属于同一条时间轴。
-    latestRequestTemplate = template;
-
-    try {
-      const response = await originalFetch(template.url, {
-        method: template.method,
-        headers: template.headers,
-        body: template.method === "GET" || template.method === "HEAD"
-          ? undefined
-          : template.bodyText || undefined,
-        credentials: "include",
-        signal: controller.signal
-      });
-      if (!response.ok) {
-        throw new Error(`Initial timeline request failed with ${response.status}`);
-      }
-      const payload = await response.json();
-      publishPage(payload, template, true);
-    } catch (error) {
-      if (error?.name !== "AbortError") {
-        emit(ERROR_EVENT, { message: "Unable to initialize unread posts." });
-      }
-    } finally {
-      if (manualRequestController === controller) {
-        manualRequestController = null;
-      }
-    }
+    fetchManualPage(initialRequestTemplate);
   }
 
   window.addEventListener(START_EVENT, () => {
     if (bridgeEnabled && lastInitialPage) {
-      emit(PAGE_EVENT, lastInitialPage);
+      // 从详情页返回时会重放缓存首屏，诊断时需要区分旧游标与本次实际请求的首屏。
+      emit(PAGE_EVENT, { ...lastInitialPage, replayed: true });
     }
   });
 
@@ -554,7 +548,7 @@
     bridgeEnabled = false;
     manualRequestController?.abort();
     manualRequestController = null;
-    latestRequestTemplate = null;
+    pagingRequestTemplate = null;
     lastInitialPage = null;
   });
 })();

@@ -47,6 +47,8 @@ X 网页版不断加入各种抢注意力的内容：算法推荐的“为你推
 
 在“正在关注”中，**Jump to next unread** 优先查找当前位置下方的未读帖。如果未读帖都在上方，就回到最近的一条。按 **Esc** 或手动滚动可停止跳转。自动跳转时，沿途滑过的帖子保持未读，停下时屏幕内的帖子计为已读。手动滚动时，帖子一进入屏幕就计为已读。
 
+**如果 Unread 显示 `?`**，说明本次统计中途停止。打开浏览器工具栏的 Better X，滚动到底部，点击与 **Restore defaults** 同行的右下角 **Diagnostics**，即可查看故障时间和原因。**No report yet** 表示本机暂无报告。**Copy report** 可复制报告，**Clear report** 只删除报告，不影响已读位置。刷新或关闭 X 后，报告仍会保留，直到再次出现问号或手动清除。
+
 此外，Better X 会自动整理时间轴顶部，无需设置：
 
 - 吸顶栏在向下滚动时收起，向上滚动时重新出现。
@@ -113,6 +115,7 @@ Better X 不收集、不上传任何个人数据。
 
 - **权限**：只申请 `storage`，内容脚本只在 `x.com` 和 `twitter.com` 上运行。
 - **存储的数据**：设置保存在 Chrome 同步存储中。开启 **Unread count** 后，还会在本机保存一个已读位置标记和最多 200 个帖子 ID。
+- **故障报告**只在本机保存最近一次问号的原因、时间、扩展版本、时间轴类型、计数和最后 8 次分页响应的摘要。报告用本轮序号替代翻页游标，不包含帖子 ID、正文、账号、网址或请求头，也不会自动上传。
 - **网络请求**：开启 **Unread count** 后，Better X 可能会**直接向 X** 请求 Following 时间轴的后续页面，以找到上次的已读位置。这些响应只在内存中处理，不会保存或发送到其他地方。
 
 详见 [PRIVACY.md](PRIVACY.md)。
@@ -174,6 +177,7 @@ npx --package @playwright/cli playwright-cli open http://localhost:8765/tests/x-
 
 # 3. 运行测试脚本。每个脚本会输出通过的检查项，失败时抛出错误。
 npx --package @playwright/cli playwright-cli run-code --filename tests/x-web-compatibility.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/unread-diagnostics.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/unread-jump.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/unread-zoom-layout.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-scroll-controls.js

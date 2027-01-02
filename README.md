@@ -47,6 +47,8 @@ Settings are grouped in the popup by the part of X they control. **On shows an e
 
 On Following, **Jump to next unread** looks below your current position first. If all remaining unread posts are above you, it jumps back to the nearest one. Press **Esc** or scroll manually to stop. Posts you scroll past during a jump stay unread. Posts in view when you land count as read. When you scroll manually, posts count as read as soon as they enter the viewport.
 
+**If Unread shows `?`**, the count stopped before it could finish. Open Better X from the browser toolbar, scroll to the bottom and select **Diagnostics** to the right of **Restore defaults** to see when and why it stopped. **No report yet** means no report is stored on this device. Use **Copy report** to copy the details or **Clear report** to remove them without changing your read position. The report survives a refresh or a closed tab until the next failure replaces it or you clear it.
+
 Better X also cleans up the timeline header without any settings:
 
 - The sticky header hides when you scroll down and reappears when you scroll up.
@@ -113,6 +115,7 @@ Better X doesn't collect or transmit any personal data.
 
 - **Permissions.** The extension requests only `storage`, and its content scripts run only on `x.com` and `twitter.com`.
 - **Stored data.** Your preferences are stored in Chrome sync storage. If you turn on **Unread count**, Better X also stores a read-position marker and up to 200 post IDs on your device.
+- **Unread diagnostics.** Only the most recent failure report is kept on your device. It includes the time, extension version, timeline type, reason, counts and summaries of up to eight page responses. Page markers use temporary sequence numbers. Reports exclude post IDs, text, account details, URLs and headers. Better X never uploads them.
 - **Network.** If you turn on **Unread count**, Better X may request additional pages of your Following timeline **directly from X** to find your last read position. It processes these responses in memory and doesn't save or send them anywhere else.
 
 For details, see [PRIVACY.md](PRIVACY.md).
@@ -174,6 +177,7 @@ npx --package @playwright/cli playwright-cli open http://localhost:8765/tests/x-
 
 # 3. Run one or more test scripts. Each script prints the checks that passed or throws an error.
 npx --package @playwright/cli playwright-cli run-code --filename tests/x-web-compatibility.js
+npx --package @playwright/cli playwright-cli run-code --filename tests/unread-diagnostics.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/unread-jump.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/unread-zoom-layout.js
 npx --package @playwright/cli playwright-cli run-code --filename tests/timeline-scroll-controls.js

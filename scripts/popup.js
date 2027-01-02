@@ -12,6 +12,13 @@
   const hideTimelineComposerInput = document.getElementById("hide-timeline-composer");
   const hideTimelineManageButtonInput = document.getElementById("hide-timeline-manage-button");
   const showUnreadCountInput = document.getElementById("show-unread-count");
+  const diagnosticKey = settingsModel.UNREAD_DIAGNOSTIC_KEY;
+  const diagnosticState = document.getElementById("diagnostic-state");
+  const diagnosticReason = document.getElementById("diagnostic-reason");
+  const diagnosticDetails = document.getElementById("diagnostic-details");
+  const diagnosticTime = document.getElementById("diagnostic-time");
+  const diagnosticReport = document.getElementById("diagnostic-report");
+  const diagnosticStatus = document.getElementById("diagnostic-status");
   const restoreButton = document.getElementById("restore-defaults");
   const saveStatus = document.getElementById("save-status");
   const hasExtensionStorage = Boolean(globalThis.chrome?.storage?.sync);
@@ -320,6 +327,71 @@
     saveSettings();
   }
 
+  function renderDiagnostic(report, readFailed = false) {
+    // 只更新浮层内容，页脚入口始终保持相同的文字和样式。区分无报告和读取失败，方便排查。
+    diagnosticDetails.hidden = !report;
+    diagnosticStatus.textContent = "";
+    diagnosticReport.value = report ? JSON.stringify(report, null, 2) : "";
+    if (!report) {
+      diagnosticState.textContent = readFailed ? "Unavailable" : "No report yet";
+      diagnosticReason.textContent = readFailed
+        ? "Couldn’t read local storage. Reopen Better X to try again."
+        : "When Unread shows “?”, Better X saves a report here on this device.";
+      diagnosticTime.textContent = "";
+      return;
+    }
+
+    diagnosticState.textContent = "Report saved";
+    const messages = {
+      missing_cursor: "The timeline had no next page marker.",
+      repeated_cursor: "The same page marker appeared twice.",
+      http_error: `The timeline request failed (HTTP ${report.failedRequest?.status}).`,
+      network_error: "The timeline request failed before a response arrived.",
+      invalid_json: "The timeline response was not valid JSON.",
+      response_error: "The timeline response could not be read."
+    };
+    diagnosticReason.textContent =
+      messages[report.reason] || "The unread count could not be completed.";
+    diagnosticTime.textContent = `Last failure · ${new Date(report.at).toLocaleString()}`;
+  }
+
+  function initializeDiagnostics() {
+    if (!globalThis.chrome?.storage?.local) {
+      renderDiagnostic(null, true);
+      return;
+    }
+
+    // 故障记录与设置分开读取，成功加载新时间线后也能查看上次报告。
+    chrome.storage.local.get(diagnosticKey, (data) => {
+      if (chrome.runtime.lastError) renderDiagnostic(null, true);
+      else renderDiagnostic(data[diagnosticKey]);
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[diagnosticKey]) {
+        renderDiagnostic(changes[diagnosticKey].newValue);
+      }
+    });
+
+    document.getElementById("copy-diagnostic").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(diagnosticReport.value);
+        diagnosticStatus.textContent = "Report copied.";
+      } catch {
+        // 剪贴板不可用时允许手动复制，无需为诊断功能额外申请权限。
+        diagnosticReport.focus();
+        diagnosticReport.select();
+        diagnosticStatus.textContent = "Report selected. Use your keyboard to copy.";
+      }
+    });
+    document.getElementById("clear-diagnostic").addEventListener("click", () => {
+      chrome.storage.local.remove(diagnosticKey, () => {
+        if (chrome.runtime.lastError) {
+          diagnosticStatus.textContent = "Could not clear the report. Try again.";
+        }
+      });
+    });
+  }
+
   function loadSettings() {
     if (!hasExtensionStorage) {
       renderValues();
@@ -347,4 +419,5 @@
   document.addEventListener("change", handleSettingChange);
   restoreButton.addEventListener("click", restoreDefaults);
   loadSettings();
+  initializeDiagnostics();
 })();
